@@ -199,7 +199,7 @@ Stack: Python 3.12 (uv, locked), FastAPI, uvicorn, pydantic, PyYAML, httpx (inge
 - [x] **M0** Read the brief, explore the data sources, write this plan + DECISIONS.md. Approved 2026-12-03 with changes D17 (fixed normalization) and D18 (committee link).
 - [x] **M1** Scaffold (uv, config files) + ingest → SQLite snapshot (41 s offline, 1.7 MB). Verified: per-hub coverage matches §1 (Miami winter 15/30, exactly at threshold; LA 30/30 via UCLA); Denver 2025 = 12 snow days, identical to an independent awk count on the raw file; hurricane passes match known storms (Ike, Harvey, Beryl; Katrina, Wilma, Irma; Helene for Atlanta).
 - [x] **M2** core: metrics, coverage, ranking, explain, damage, grounding + unit tests (LA case, winter boundaries, winter-insufficient-not-reports-only, fixed normalization across filters, determinism, ties, weights, quoted comparisons pass grounding, dateline, damage parsing). **54 tests, 0.15 s, no network/key.** Mutation-checked: re-introducing blank-as-zero fails 4 tests; per-question normalization fails 2.
-- [ ] **M3** API deterministic endpoints + API tests
+- [x] **M3** API deterministic endpoints + committee-link endpoint + API tests (70 tests total). Verified over HTTP with a real uvicorn server. A test caught a real bug: `/api/login` rejected every request (model defined inside the app factory).
 - [ ] **M4** Agent: `llm.py` (verify SDK details against installed source), tools, state, loop, `/api/chat`; tests with a fake LLM; live run of Dana's 5 questions
 - [ ] **M5** Web UI (incl. Copy link + refreshed-data banner). Screenshot, critique, refine
 - [ ] **M6** Change tracking (`--as-of` snapshot + diff) + What changed view
