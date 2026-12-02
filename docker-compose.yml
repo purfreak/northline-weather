@@ -1,0 +1,33 @@
+# Local:   docker compose up            -> http://localhost:8000
+# Server:  DOMAIN=weather.example.com docker compose --profile deploy up -d   (Caddy adds HTTPS)
+services:
+  app:
+    build: .
+    image: northline-weather
+    env_file:
+      - path: .env          # GEMINI_API_KEY etc.; optional: without it the app runs, chat says "LLM not configured"
+        required: false
+    ports:
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+
+  caddy:
+    profiles: [deploy]
+    image: caddy:2
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
