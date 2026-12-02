@@ -203,8 +203,8 @@ Stack: Python 3.12 (uv, locked), FastAPI, uvicorn, pydantic, PyYAML, httpx (inge
 - [ ] **M4** Agent: `llm.py` (verify SDK details against installed source), tools, state, loop, `/api/chat`; tests with a fake LLM; live run of Dana's 5 questions
 - [x] **M5** Web UI (incl. Copy link + refreshed-data banner). Hazard palette validated with the dataviz validator (blue/violet adjacency failed; fixed by stack order winter, flood, hurricane, heat). Screenshot review found and fixed: triple legend, mixed decimals, an unexplained "close" tag, noisy comparisons in the explain view, raw station IDs per day, mobile overflow (grid `min-width:auto`). Screenshots via headless Edge using committee links (Linux Chromium lacks system libraries; not installed to avoid sudo).
 - [x] **M6** Change tracking: `ingest/diff.py` (D23), history carried forward, partial-period evidence kept for new events, snapshot ID includes code fingerprint (D22). Demo history = simulated 2025-06-30 refresh, labeled on the page. 84 tests.
-- [ ] **M7** Evals (≈15 cases incl. 3× consistency), run once within free quota
-- [ ] **M8** Dockerfile + compose + Caddy; `docker compose up` verified locally; README/DECISIONS final
+- [~] **M7** Evals: `evals/cases.yaml` (12 cases, 18 questions, ~36 LLM calls) + `evals/run.py` (in-process API, throttled, 429 back-off, repeat-consistency check). Expectations verified against the deterministic endpoints. **Live run pending the API key.**
+- [~] **M8** Dockerfile, compose (Caddy behind `deploy` profile), CSP headers, README. **`docker compose up` not yet verified (Docker Desktop not running).**
 - [ ] **M9** Deploy. **Stops to ask you for the server and domain.**
 
 Each milestone ends with a run of the tests, a real start of the server where relevant, and a git commit.
