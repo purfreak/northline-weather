@@ -13,7 +13,7 @@ that reopens the same result without any AI call.
   grounding check removes any sentence quoting a number that is not in the tool results. Without a key, everything
   except free-text chat still works.
 - Design and rationale: [PLAN.md](PLAN.md) (architecture, methodology, milestones) and [DECISIONS.md](DECISIONS.md)
-  (every judgment call, D1–D23).
+  (every judgment call, D1–D26).
 
 ## Quick start
 
@@ -46,6 +46,7 @@ DOMAIN=weather.example.com docker compose --profile deploy up -d
 | `MAX_INPUT_CHARS` | 500 | Longest accepted question. |
 | `CHAT_PER_MINUTE` / `CHAT_PER_DAY` | 6 / 150 | Per-client chat rate limits. |
 | `LLM_DAILY_BUDGET` | 400 | Max LLM calls per day for the whole app (free tier). |
+| `LLM_THINKING_CHOOSE` / `LLM_THINKING_WRITE` | low / low | Gemini thinking level per step (D26). |
 | `MAX_TOOL_ROUNDS` | 2 | Max tool-selection rounds per question (1–3 LLM calls in total). |
 | `COOKIE_SECURE` | false | Set to true behind HTTPS. |
 
@@ -92,7 +93,8 @@ All `/api` routes need the access code (header `x-access-code`, or the cookie se
 | `GET /api/damage` | Reported property damage (shown separately, never in the score) |
 | `GET /api/query?q=<link>&snap=<id>` | Reopen a shared link deterministically (no LLM) |
 | `GET /api/changes` | What changed between snapshots |
-| `POST /api/chat` | `{message, session_id}`: plain-English question, including follow-ups |
+| `POST /api/chat` | `{message, session_id, two_step}`: plain-English question, including follow-ups. With `two_step`, returns the figures after one LLM call plus a `narrative_pending` token |
+| `POST /api/chat/narrative` | `{session_id, token}`: the written summary for a two-step answer (same grounding check) |
 | `POST /api/chat/state` | Keep the chat's current question in sync after UI-only edits |
 
 Interactive docs: `/docs`.

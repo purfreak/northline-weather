@@ -58,6 +58,15 @@ def compute_changes(old: Store, new: Store) -> list[dict]:
     if old.meta.get("methodology_version") != new.meta.get("methodology_version"):
         add("methodology", f"Methodology changed from {old.meta.get('methodology_version')} to {new.meta.get('methodology_version')}.")
 
+    old_zero, new_zero = old.meta.get("zero_snow_evidence") or {}, new.meta.get("zero_snow_evidence") or {}
+    for hub in sorted(set(old_zero) ^ set(new_zero)):
+        if hub in new_zero:
+            add("coverage", f"{names[hub]}: winters without snowfall data are now treated as zero, because "
+                            f"{new_zero[hub]['note'][0].lower()}{new_zero[hub]['note'][1:].split(';')[0]} "
+                            f"(evidence rule, methodology {new.meta.get('methodology_version')}).", hub, "winter", new_zero[hub])
+        else:
+            add("coverage", f"{names[hub]}: no longer meets the zero-snow evidence rule; winters without snowfall data "
+                            "are insufficient again.", hub, "winter")
     ro, rn = _rankings(old, cfg), _rankings(new, cfg)
     for view in rn:
         o, n = ro[view]["rows"], rn[view]["rows"]

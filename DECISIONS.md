@@ -137,3 +137,55 @@ default (calendar years) produced "13.9 winter days per year, 28 of 30 years". T
 wrong unit for a winter question: a calendar year splits each winter in two. The fix is deterministic, in
 `canonicalize`: a ranking or damage query whose only hazard is winter defaults to Nov–Mar seasons. An explicit
 `kind: "year"` is still honored. The tool description says the same, so the model and the code agree.
+
+## D25. Missing snow data counts as zero only on evidence that it doesn't snow (2026-12-03, methodology 1.1.0)
+Problem: Miami's airport station has never reported snowfall, and its backup covers only some winters. Under D3 Miami
+had data for just 15 of 30 winters, so it dropped out of any recent-window ranking ("data for 2 of 10 years").
+That's confusing for the committee. Scoring missing winters as zero by default would be the blanks-as-zero mistake
+(Rob's LA case) again. Both options were rejected in favor of an **evidence rule** (decided by the user):
+
+Missing snowfall data for a complete period counts as **zero** only if **all** of these hold, checked over the whole
+data window at build time (`core/hazards.py: apply_zero_snow_evidence`):
+1. every quality-checked snowfall reading from any of the hub's stations is 0 (a single trace disqualifies);
+2. at least one winter was fully recorded (so the zeros are a record, not an empty file: Rob's LA case, where the
+   station has no snowfall readings at all, stays insufficient);
+3. the hub's forecast zones have no Winter Storm, Ice Storm, Blizzard or Heavy Snow reports.
+
+Affected periods (snow days and winter, years and seasons) get value 0 with `basis = zero_by_evidence` and the label
+"No snowfall recorded and no winter reports in 30 years; treated as zero". The label appears in the ranking row, the
+"why" view, the hub detail table (each such period tagged "0 (treated as zero)"), the answer data the model quotes, and
+the Methodology page, which shows the evidence counts. Incomplete periods are never filled.
+
+**Who qualifies (snapshot 20261121-299d2dad): Miami only.** 9,556 snowfall readings, all zero; 15 of 30 winters fully
+recorded; no winter reports. Los Angeles also never recorded snowfall but has 3 winter reports in its zone, so it does
+not qualify (it doesn't need to: its backup station covers 30 of 30 winters). Every other hub recorded real snow.
+
+**Effect:** the default 30-year rankings (overall, winter, without heat) do not change: Miami's winter average was
+already 0 over its 15 recorded winters. In windows where Miami had fewer than half its winters recorded, it is now
+ranked instead of dropped. Last 10 years overall: Miami enters at #1 (50.0), on hurricanes (0.7 passes/yr) and
+flooding (13.8 flood days/yr, both #1 of 12), and everyone else moves down one place. Last 10 winters, winter only:
+Miami enters at #12 with 0. Older snapshots (no `basis` column) are read as all-observed, so the diff and old shared
+links keep working. What changed records the methodology change and names the rule.
+
+## D26. Latency: figures first, summary second (2026-12-03)
+Measured on gemini-3.8-flash, free tier, Dana's five questions:
+- One-step (tool choice + summary in one response): **typical 9–11 s, worst 42 s** (eval run: median 12.6 s,
+  range 3.5–28.6 s; one earlier 30.8 s timeout).
+- Where the time goes: two LLM calls of **3.5–7 s each, with occasional free-tier stalls (one tool choice took 37 s)**.
+  Our own computation is **0.02 s**. Grounding and envelope: milliseconds. Output is tiny (11–47 tokens to choose a
+  tool, 55–195 for the summary) and the model reports 0 thinking tokens at `low`, so the time is per-call service
+  latency, not generation. A bare "reply OK" call takes 3.3–4.2 s: that is the floor per call.
+- **Lower thinking:** `low` is the lowest level this model accepts (`minimal` is rejected with HTTP 400), and it
+  already uses no thinking tokens. Not a lever. (Made configurable per step: `LLM_THINKING_CHOOSE/WRITE`.)
+- **Smaller prompt:** a paired, interleaved test of tool choice with the full prompt (10k chars) vs. a stripped one
+  (3k chars, no descriptions): median 7.4 s vs 9.4 s, i.e. **no gain**, and the stripped prompt **got Denver wrong**
+  (dropped "last year" = 2025). The summary step took the same time with 3.6k and 12k input tokens. Not a lever.
+- **What we did instead:** the web UI asks in two steps (`two_step: true`). `/api/chat` returns as soon as the tool
+  has run (one LLM call), so the evidence panel fills, and `/api/chat/narrative` then writes the summary over the
+  exact same results, with the same grounding check. A single-use token means a summary for an old question can
+  never land under a newer one. Measured: **figures on screen typically 8–10 s (3.0–13.2 s), summary about 4–5 s
+  later (7.2–17.8 s)**. The chat shows a spinner with elapsed seconds ("Working on it: choosing the right data"),
+  then "Figures ready on the right. Writing the summary", and after 20 s it says the AI service is slow.
+  The one-step API stays for evals and API clients.
+- Request timeout raised to 60 s (D24 follow-up). Remaining lever, not taken: a paid tier or a different model, which
+  is an outward-facing cost decision.

@@ -27,7 +27,7 @@ def test_health_without_llm(client):
 def test_midwest_winter_ranking(client):
     r = client.get("/api/rankings", params={"hazards": "winter", "region": "midwest", "kind": "winter"}).json()
     assert [x["name"] for x in r["result"]["rows"]] == ["Minneapolis", "Chicago", "Columbus", "Kansas City"]
-    assert r["query"]["region"] == "midwest" and r["meta"]["methodology_version"] == "1.0.0"
+    assert r["query"]["region"] == "midwest" and r["meta"]["methodology_version"] == "1.1.0"
     assert r["link"]["snap"] == r["meta"]["snapshot_id"]
 
 

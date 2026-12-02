@@ -1,8 +1,8 @@
 {
-  "snapshot_id": "20261121-4dbd6c00",
-  "built_at": "2026-12-02T22:53:12+00:00",
+  "snapshot_id": "20261121-299d2dad",
+  "built_at": "2026-12-02T23:36:50+00:00",
   "as_of_cutoff": "2026-12-03",
-  "methodology_version": "1.0.0",
+  "methodology_version": "1.1.0",
   "data_as_of": {
     "stations": "2026-11-21",
     "storm_events": "2026-08-31",
@@ -72,7 +72,18 @@
     "hurdat2-1851-2025-092326.txt": "75202780ce56c845",
     "hurdat2-nepac-1949-2025-092926.txt": "caece626f7038db6"
   },
-  "code_fingerprint": "066d861f68dc7ce2",
+  "code_fingerprint": "7e4e477e8abda54b",
+  "zero_snow_evidence": {
+    "miami": {
+      "note": "No snowfall recorded and no winter reports in 30 years; treated as zero",
+      "snowfall_readings": 9556,
+      "readings_above_zero": 0,
+      "winter_reports": 0,
+      "seasons_fully_recorded": 15,
+      "seasons_in_window": 30,
+      "periods_treated_as_zero": 60
+    }
+  },
   "note": null,
   "zone_gap_warnings": [
     [

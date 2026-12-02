@@ -1,6 +1,6 @@
 # Northline hub weather risk: methodology. Served verbatim at GET /api/methodology.
 # Any change to a threshold, definition or weight MUST bump `version` (it is stamped on every answer).
-version: "1.0.0"
+version: "1.1.0"   # 1.1.0: zero-snow evidence rule (DECISIONS D25)
 
 window:
   first_year: 1996          # Storm Events covers all event types from 1996
@@ -9,6 +9,11 @@ window:
 coverage:
   min_period_coverage: 0.90   # a period counts only if >= 90 % of its days have a valid value from one station
   min_valid_period_share: 0.50  # a window average needs >= 50 % of its periods valid, else "insufficient data"
+  zero_snow_evidence: >-
+    Missing snowfall data is never zero by default. The one exception needs positive evidence that it does not snow
+    at the hub: every snowfall reading its stations recorded in the window is zero (at least one full winter recorded),
+    and its forecast zones have no winter storm, ice storm, blizzard or heavy-snow reports in the window. Then winters
+    without enough station data count as zero for snow and winter, and every answer labels them.
 
 periods:
   winter_months: [11, 12, 1, 2, 3]   # "winter 2024-25" = 1 Nov 2024 .. 31 Mar 2025

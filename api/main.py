@@ -108,6 +108,8 @@ def create_app(settings: Settings | None = None, store: Store | None = None, llm
                     "stations": "NOAA GHCN-Daily, per-station files (https://www.ncei.noaa.gov/data/global-historical-climatology-network-daily/access/)",
                     "storm_events": "NOAA Storm Events Database (https://www.ncei.noaa.gov/stormevents/)",
                     "hurricanes": "NOAA NHC HURDAT2 best tracks, Atlantic and NE Pacific (https://www.nhc.noaa.gov/data/hurdat/)"},
+                "zero_snow_evidence": {h: store.meta.get("zero_snow_evidence", {})[h] | {"name": cfg.hubs_by_id[h].name}
+                                       for h in store.meta.get("zero_snow_evidence", {})},
                 "snapshot": meta()}
 
     @app.get("/api/rankings", dependencies=[Depends(guard)])

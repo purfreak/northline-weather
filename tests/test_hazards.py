@@ -102,3 +102,57 @@ def test_incomplete_period_is_insufficient(cfg):
     ms = compute_period_metrics(cfg, hub, obs, [], [], src("S"), [Period("year", 2026)])
     for m in ms:
         assert not m.sufficient and m.value is None
+
+
+# ---- D25: missing snow counts as zero only with positive evidence that it does not snow -----------------------
+from core.hazards import apply_zero_snow_evidence  # noqa: E402
+
+W2023 = Period("winter", 2023)
+Y2026 = Period("year", 2026)   # incomplete (data through 2026-11-01)
+
+
+def _no_snow_hub(snow_value=0):
+    """One fully recorded winter (all readings `snow_value`), then a winter and a year with no snowfall readings."""
+    obs = {"S": daily(dt.date(2023, 11, 1), dt.date(2024, 3, 31), snow=snow_value, tmax=250)
+                | daily(dt.date(2024, 11, 1), dt.date(2026, 11, 1), tmax=260)}
+    return make_hub(stations=("S",)), obs
+
+
+def test_zero_snow_evidence_fills_missing_winters_with_labeled_zero(cfg):
+    hub, obs = _no_snow_hub()
+    ms = compute_period_metrics(cfg, hub, obs, [], [], src("S"), [W2023, W2024, Y2025, Y2026])
+    assert not metric(ms, "winter", W2024).sufficient            # missing before the rule
+    ev = apply_zero_snow_evidence(cfg, hub, obs, [], ms)
+    assert ev["seasons_fully_recorded"] == 1 and ev["seasons_in_window"] == 2 and ev["readings_above_zero"] == 0
+    for name, p in (("winter", W2024), ("snow_days", W2024), ("snow_days", Y2025), ("winter", Y2025)):
+        m = metric(ms, name, p)
+        assert (m.value, m.sufficient, m.basis) == (0, True, "zero_by_evidence")
+        assert m.reason == "No snowfall recorded and no winter reports in 2 years; treated as zero"
+    assert metric(ms, "winter", W2023).basis == "observed"       # recorded seasons keep their own basis
+    assert not metric(ms, "snow_days", Y2026).sufficient         # incomplete periods are never filled
+    assert not metric(ms, "heat", W2024).sufficient or metric(ms, "heat", W2024).basis == "observed"  # snow only
+
+
+def test_any_recorded_snowfall_disqualifies(cfg):
+    hub, obs = _no_snow_hub(snow_value=0)
+    obs["S"][dt.date(2024, 1, 15)]["snow"] = 3                   # a trace, far below the 1-inch threshold
+    ms = compute_period_metrics(cfg, hub, obs, [], [], src("S"), [W2023, W2024])
+    assert apply_zero_snow_evidence(cfg, hub, obs, [], ms) is None
+    assert not metric(ms, "winter", W2024).sufficient
+
+
+def test_any_winter_report_in_the_zone_disqualifies(cfg):
+    hub, obs = _no_snow_hub()
+    reports = [HubEvent(1, dt.date(2010, 1, 5), "Ice Storm", "zone", "CA-Z041")]
+    ms = compute_period_metrics(cfg, hub, obs, reports, [], src("S"), [W2023, W2024])
+    assert apply_zero_snow_evidence(cfg, hub, obs, reports, ms) is None
+    assert not metric(ms, "winter", W2024).sufficient
+
+
+def test_no_recorded_season_means_no_evidence_rob_case_stays_insufficient(cfg):
+    """Rob's Los Angeles case: no snowfall readings at all is absence of data, not evidence of no snow."""
+    hub = make_hub(stations=("LAX",))
+    obs = {"LAX": daily(dt.date(2023, 11, 1), dt.date(2025, 12, 31), tmax=220)}
+    ms = compute_period_metrics(cfg, hub, obs, [], [], src("LAX"), [W2023, W2024, Y2025])
+    assert apply_zero_snow_evidence(cfg, hub, obs, [], ms) is None
+    assert all(not m.sufficient for m in ms if m.metric in ("snow_days", "winter"))

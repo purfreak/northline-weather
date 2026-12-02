@@ -65,7 +65,9 @@ def test_la_snow_comes_from_fallback_not_blank_airport(store):
 def test_miami_winter_valid_count(store, cfg):
     r = A.rank(store, cfg, canonicalize({"hazards": ["winter"], "period": {"kind": "winter"}}, cfg, store.window))
     miami = next(x for x in r["rows"] if x["hub"] == "miami")
-    assert miami["hazards"]["winter"]["n_valid"] == 15
+    w = miami["hazards"]["winter"]
+    # 15 winters observed at a station (D3); the other 15 are zero by evidence (D25), never silently
+    assert w["n_valid"] - w["n_treated_as_zero"] == 15 and w["n_treated_as_zero"] == 15
 
 
 def test_real_ranking_is_deterministic_and_fixed_normalized(store, cfg):
@@ -77,3 +79,22 @@ def test_real_ranking_is_deterministic_and_fixed_normalized(store, cfg):
     scores = {r["hub"]: r["score"] for r in a["rows"]}
     assert [r["name"] for r in mw["rows"]] == ["Minneapolis", "Chicago", "Columbus", "Kansas City"]
     assert all(r["score"] == scores[r["hub"]] for r in mw["rows"])
+
+
+def test_zero_snow_evidence_applies_to_miami_only_and_is_labeled():
+    """D25 on the real snapshot: Miami qualifies (all snowfall readings zero, no winter reports); nobody else."""
+    from fastapi.testclient import TestClient
+    from api.main import create_app
+    s = Store()
+    assert set(s.meta["zero_snow_evidence"]) == {"miami"}
+    ev = s.meta["zero_snow_evidence"]["miami"]
+    assert ev["readings_above_zero"] == 0 and ev["winter_reports"] == 0 and ev["seasons_fully_recorded"] == 15
+    c = TestClient(create_app())
+    row = next(x for x in c.get("/api/rankings?hazards=winter&kind=winter").json()["result"]["rows"] if x["hub"] == "miami")
+    w = row["hazards"]["winter"]
+    assert (w["n_valid"], w["n_total"], w["n_treated_as_zero"]) == (30, 30, 15)
+    assert w["treated_as_zero_note"].startswith("No snowfall recorded and no winter reports in 30 years; treated as zero")
+    # Los Angeles never recorded snowfall either, but has winter reports: it must not qualify
+    la = next(x for x in c.get("/api/rankings?hazards=winter&kind=winter").json()["result"]["rows"] if x["hub"] == "los_angeles")
+    assert la["hazards"]["winter"]["n_treated_as_zero"] == 0
+    assert "No snowfall recorded" in c.get("/api/methodology").json()["zero_snow_evidence"]["miami"]["note"]

@@ -10,12 +10,20 @@ def test_committed_snapshot_records_the_refresh_diff():
     kinds = {c["kind"] for c in ch}
     assert {"window", "rank_move", "new_events", "coverage"} <= kinds
     assert any(c["kind"] == "refresh" and "simulated" in c["detail"] for c in ch)
-    assert all(c["previous_snapshot_id"].startswith("20250630-") for c in ch)
+    first = [c for c in ch if c["previous_snapshot_id"].startswith("20250630-")]   # the simulated refresh (D23)
+    assert first and ch[:len(first)] == first                                      # oldest history first
     window = next(c for c in ch if c["kind"] == "window")
-    assert window["payload"] == {"old": {"years": [1996, 2024], "winters": [1996, 2024]},
+    assert window in first and window["payload"] == {"old": {"years": [1996, 2024], "winters": [1996, 2024]},
                                  "new": {"years": [1996, 2025], "winters": [1996, 2025]}}
     # Miami's winter coverage crosses the 50 % threshold when winter 2025-26 is added (see DECISIONS D3)
-    assert any(c["kind"] == "coverage" and c["hub_id"] == "miami" and "now ranked" in c["detail"] for c in ch)
+    assert any(c["kind"] == "coverage" and c["hub_id"] == "miami" and "now ranked" in c["detail"] for c in first)
+
+
+def test_methodology_refresh_names_the_zero_snow_rule():
+    ch = Store().changes()
+    latest = [c for c in ch if c["snapshot_id"] == Store().snapshot_id]
+    assert any(c["kind"] == "methodology" and "1.1.0" in c["detail"] for c in latest)
+    assert any(c["hub_id"] == "miami" and "treated as zero" in c["detail"] for c in latest)
 
 
 def test_new_events_include_the_partial_current_year():

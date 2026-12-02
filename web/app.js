@@ -85,30 +85,63 @@ function addMsg(role, ...kids) {
   return m;
 }
 
+/* "working on it" indicator with elapsed seconds, so a slow model never looks like a frozen page */
+function working(label) {
+  const secs = h("span", { class: "secs num" });
+  const el = h("div", { class: "typing", role: "status", "aria-live": "polite" },
+    h("span", { class: "spinner", "aria-hidden": "true" }), h("span", { class: "label" }, label), secs);
+  const t0 = Date.now();
+  const iv = setInterval(() => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    secs.textContent = s >= 3 ? ` ${s} s` : "";
+    if (s === 20) el.querySelector(".label").textContent = label + " (the AI service is slow right now)";
+  }, 1000);
+  return { el, stop: () => clearInterval(iv), set: (t) => (el.querySelector(".label").textContent = t) };
+}
+
 async function ask(question) {
   if (S.busy || !question.trim()) return;
   S.busy = true; $("send").disabled = true;
   addMsg("user", question);
-  const typing = addMsg("bot", h("div", { class: "typing" }, "Looking at the data", h("span", {}, "."), h("span", {}, "."), h("span", {}, ".")));
+  const w = working("Working on it: choosing the right data");
+  const msg = addMsg("bot", w.el);
   try {
-    const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: question, session_id: S.session }) });
+    const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: question, session_id: S.session, two_step: true }) });
     S.session = r.session_id;
-    typing.remove();
     const notes = r.notes || [];
+    const text = h("div", { class: "text" }, r.narrative || "");
     const kids = [
       ...notes.filter((n) => /committee|can't change/.test(n)).map((n) => h("div", { class: "note" }, n)),   // fixed lines first
-      h("div", { class: "text" }, r.narrative || ""),
+      text,
       ...notes.filter((n) => !/committee|can't change/.test(n)).map((n) => h("div", { class: "note warn" }, n)),
     ];
     if (r.query_changes && r.query_changes.length)
       kids.push(h("div", { class: "changes" }, r.query_changes.map((c) => h("span", { class: "change" }, c))));
     if (r.status === "rate_limited" || r.status === "unavailable" || r.status === "budget_exhausted")
       kids.push(h("div", { class: "meta-line" }, "The tables and methodology still work without the AI."));
-    addMsg("bot", ...kids);
     if (r.results && r.results.length) renderEvidence(r.results[0], { secondary: r.results.slice(1), viaChat: true });
+    w.stop();
+    if (r.narrative_pending) {
+      // figures are on screen; the written summary follows (D26)
+      const w2 = working("Figures ready on the right. Writing the summary");
+      text.replaceChildren(w2.el);
+      msg.replaceChildren(...kids);
+      try {
+        const n = await api("/api/chat/narrative", { method: "POST", body: JSON.stringify({ session_id: r.session_id, token: r.narrative_pending }) });
+        if (n.status !== "stale") {
+          text.replaceChildren(n.narrative || "");
+          for (const note of n.notes || []) text.after(h("div", { class: "note warn" }, note));
+        }
+      } catch (e) {
+        text.replaceChildren(h("span", { class: "meta-line" }, "The written summary is unavailable; the figures on the right are complete."));
+      } finally { w2.stop(); }
+    } else {
+      msg.replaceChildren(...kids);
+    }
+    msg.scrollIntoView({ block: "end", behavior: "smooth" });
   } catch (e) {
-    typing.remove();
-    addMsg("bot", h("div", { class: "note warn" }, e.message));
+    w.stop();
+    msg.replaceChildren(h("div", { class: "note warn" }, e.message));
   } finally {
     S.busy = false; $("send").disabled = false; $("input").focus();
   }
@@ -230,7 +263,10 @@ function renderRanking(env, compact = false) {
     }).filter((s) => parseFloat(s.style.width) > 0);
     const close = row.vs_next && row.vs_next.diff < 2 ? h("span", { class: "tag", title: `Too close to call: ${one(row.vs_next.diff)} points above ${row.vs_next.name}` }, `within ${one(row.vs_next.diff)} of #${row.rank + 1}`) : null;
     const lowCov = hz.filter((id) => row.hazards[id].n_valid < row.hazards[id].n_total);
-    const cov = lowCov.length ? h("span", { class: "cov" }, lowCov.map((id) => `${hzLabel(id)}: ${row.hazards[id].n_valid} of ${row.hazards[id].n_total} ${r.period.kind === "winter" ? "winters" : "years"} with data`).join(" · ")) : null;
+    const zero = hz.filter((id) => row.hazards[id].n_treated_as_zero);
+    const cov = lowCov.length || zero.length ? h("span", { class: "cov" }, [
+      ...lowCov.map((id) => `${hzLabel(id)}: ${row.hazards[id].n_valid} of ${row.hazards[id].n_total} ${r.period.kind === "winter" ? "winters" : "years"} with data`),
+      ...zero.map((id) => `${hzLabel(id)}: ${row.hazards[id].treated_as_zero_note}`)].join(" · ")) : null;
     return h("tr", { class: "row-link", title: `Why is ${row.name} here?`, onclick: () => openExplain(row.hub, env.query) },
       h("td", { class: "pos num" }, row.rank),
       h("td", { class: "hub" }, row.name, close, cov),
@@ -275,7 +311,8 @@ function renderExplain(env, compact = false) {
       h("span", { class: "label" }, h("i", { style: `background:${HZ_COLOR[id]}` }), d.label),
       h("div", { class: "track" }, h("div", { class: "fill", style: `width:${(100 * d.contribution) / max}%;background:${HZ_COLOR[id]}` })),
       h("div", { class: "desc num" }, `${d1(d.mean_per_period)} ${d.unit} ${unitP} · rank ${d.rank_of_all} of 12 · ${d.share_pct}% of the score${lead}` +
-        (d.n_valid < d.n_total ? ` · data for ${d.n_valid} of ${d.n_total} periods` : "")));
+        (d.n_valid < d.n_total ? ` · data for ${d.n_valid} of ${d.n_total} periods` : "") +
+        (d.n_treated_as_zero ? ` · ${d.treated_as_zero_note}` : "")));
   }));
   const without = Object.keys(r.rank_without).length ? h("div", { class: "section" }, h("h3", {}, "Rank without each hazard"),
     h("dl", { class: "facts num" }, ordered(Object.keys(r.rank_without)).flatMap((id) => [h("dt", {}, `Without ${r.rank_without[id].label.toLowerCase()}`), h("dd", {}, r.rank_without[id].rank_of_all ? `#${r.rank_without[id].rank_of_all} of 12` : "not ranked")]))) : null;
@@ -306,10 +343,14 @@ function renderDetail(env, compact = false) {
       days.length ? h("div", { class: "section" }, h("h3", {}, "Every counted day"), h("ul", { class: "days" }, days)) : null);
   }
   const rows = r.periods.map((p) => h("tr", {}, h("td", { class: "num" }, p.period),
-    h("td", { class: "r num" }, p.sufficient ? p.value : h("span", { class: "tag warn", title: p.reason || "" }, "insufficient")),
+    h("td", { class: "r num" }, !p.sufficient ? h("span", { class: "tag warn", title: p.reason || "" }, "insufficient")
+      : p.treated_as_zero ? h("span", { class: "tag", title: p.reason }, "0 (treated as zero)") : p.value),
     h("td", {}, p.station || ""), h("td", { class: "r num" }, p.coverage_pct != null && p.station ? `${p.coverage_pct}%` : "")));
   return h("div", {}, head, compact ? null : chipsFor(env),
-    h("div", { class: "big" }, h("span", { class: "n num" }, one(r.summary.mean)), h("span", { class: "u" }, `${r.unit} ${perLabel(r.period)} on average (${r.summary.n_valid} of ${r.summary.n_total} with data)`)),
+    h("div", { class: "big" }, h("span", { class: "n num" }, one(r.summary.mean)), h("span", { class: "u" }, `${r.unit} ${perLabel(r.period)} on average (` + (r.summary.n_treated_as_zero
+        ? `${r.summary.n_valid - r.summary.n_treated_as_zero} of ${r.summary.n_total} recorded, ${r.summary.n_treated_as_zero} treated as zero)`
+        : `${r.summary.n_valid} of ${r.summary.n_total} with data)`))),
+    r.summary.treated_as_zero_note ? h("div", { class: "callout" }, r.summary.treated_as_zero_note + ". See Methodology.") : null,
     h("table", { class: "rank" }, h("thead", {}, h("tr", {}, h("th", {}, "Period"), h("th", { class: "r" }, r.unit), h("th", {}, "Station"), h("th", { class: "r" }, "Days with data"))), h("tbody", {}, rows)));
 }
 
@@ -353,7 +394,11 @@ async function renderMethod() {
     h("ul", {}, h("li", {}, `A year or winter counts only if at least ${Math.round(meth.coverage.min_period_coverage * 100)}% of its days have a valid reading from one station. Otherwise it is "insufficient data", never zero.`),
       h("li", {}, `A hub's average needs at least ${Math.round(meth.coverage.min_valid_period_share * 100)}% of periods with data; answers say how many ("based on 15 of 30 winters").`),
       h("li", {}, "When the airport station has a gap, a nearby station with complete records for that period is used instead, and the answer names it. Stations are never mixed within a period."),
-      h("li", {}, "A winter without reliable station snowfall is insufficient, even if storm reports exist.")),
+      h("li", {}, "A winter without reliable station snowfall is insufficient, even if storm reports exist."),
+      h("li", {}, meth.coverage.zero_snow_evidence)),
+    Object.keys(m.zero_snow_evidence).length ? h("div", { class: "callout" },
+      h("strong", {}, "Treated as zero: "),
+      Object.values(m.zero_snow_evidence).map((z) => `${z.name}: ${z.note}. ${z.snowfall_readings.toLocaleString("en-US")} snowfall readings, all zero; ${z.seasons_fully_recorded} of ${z.seasons_in_window} winters fully recorded; no winter reports.`).join(" ")) : null,
     h("h3", {}, "Hubs, stations and areas"), hubs,
     h("h3", {}, "Sources"),
     h("ul", {}, Object.values(m.sources).map((s) => h("li", {}, s))),

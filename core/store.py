@@ -21,6 +21,7 @@ class PeriodRow:
     coverage: float | None
     station_id: str | None
     reason: str | None
+    basis: str = "observed"
 
 
 class Store:
@@ -50,10 +51,13 @@ class Store:
     @cached_property
     def _metrics(self) -> dict[tuple[str, str, str], list[PeriodRow]]:
         out: dict[tuple[str, str, str], list[PeriodRow]] = {}
-        for hub, metric, kind, y, v, s, c, st, r in self._q(
-                "SELECT hub_id, metric, kind, start_year, value, sufficient, coverage, station_id, reason "
-                "FROM period_metrics ORDER BY hub_id, metric, kind, start_year"):
-            out.setdefault((hub, metric, kind), []).append(PeriodRow(y, v, bool(s), c, st, r))
+        # snapshots built before methodology 1.1.0 have no basis column (everything was observed)
+        cols = {r[1] for r in self._q("PRAGMA table_info(period_metrics)")}
+        basis = "coalesce(basis, 'observed')" if "basis" in cols else "'observed'"
+        for hub, metric, kind, y, v, s, c, st, r, b in self._q(
+                "SELECT hub_id, metric, kind, start_year, value, sufficient, coverage, station_id, reason, "
+                f"{basis} FROM period_metrics ORDER BY hub_id, metric, kind, start_year"):
+            out.setdefault((hub, metric, kind), []).append(PeriodRow(y, v, bool(s), c, st, r, b))
         return out
 
     def periods(self, hub_id: str, metric: str, kind: str, start: int, end: int) -> list[PeriodRow]:

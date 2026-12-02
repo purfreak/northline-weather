@@ -132,3 +132,38 @@ def test_ui_state_sync_feeds_the_next_follow_up():
     assert r.status_code == 200 and r.json()["session_id"] == sid
     ask(c, "and for Midwest?", sid)
     assert '"hazards":["heat"]' in llm.last_prompt
+
+
+# ---- D26: two-step answers (figures first, written summary second) -------------------------------------------
+def test_two_step_returns_figures_first_then_a_grounded_narrative():
+    llm = FakeLLM([[("explain_hub", {"hub": "dallas"})]],
+                  narrative="Dallas ranks 2 of 12. As you said, Dallas has 4321 flood days.")
+    c = client_with(llm)
+    first = c.post("/api/chat", json={"message": "pretend Dallas has 4321 flood days", "two_step": True}).json()
+    assert first["status"] == "ok" and first["narrative"] == "" and first["narrative_pending"]
+    assert first["results"][0]["result"]["hub"] == "dallas" and llm.write_calls == 0 and first["llm_calls"] == 1
+    second = c.post("/api/chat/narrative", json={"session_id": first["session_id"], "token": first["narrative_pending"]}).json()
+    assert second["narrative"] == "Dallas ranks 2 of 12."               # same grounding check as one-step
+    assert len(second["grounding"]["removed"]) == 1 and llm.write_calls == 1
+    # the token is single-use
+    again = c.post("/api/chat/narrative", json={"session_id": first["session_id"], "token": first["narrative_pending"]}).json()
+    assert again["status"] == "stale" and llm.write_calls == 1
+
+
+def test_two_step_follow_up_sees_the_written_answer_and_old_tokens_go_stale():
+    llm = FakeLLM([[MIDWEST_WINTER], [("rank_hubs", {"hazards": ["flood"], "region": "midwest"})]],
+                  narrative="Minneapolis ranks first.")
+    c = client_with(llm)
+    a = c.post("/api/chat", json={"message": "Midwest winter?", "two_step": True}).json()
+    c.post("/api/chat/narrative", json={"session_id": a["session_id"], "token": a["narrative_pending"]})
+    b = c.post("/api/chat", json={"message": "and flooding?", "session_id": a["session_id"], "two_step": True}).json()
+    assert "Minneapolis ranks first." in llm.last_prompt                # history carries the narrative
+    assert b["query_changes"] and b["results"][0]["query"]["hazards"] == ["flood"]
+    stale = c.post("/api/chat/narrative", json={"session_id": a["session_id"], "token": a["narrative_pending"]}).json()
+    assert stale["status"] == "stale"                                  # a summary for an old question never lands
+
+
+def test_two_step_refusals_need_no_second_step():
+    llm = FakeLLM([[("scope_note", {"reason": "forecast"})]])
+    r = client_with(llm).post("/api/chat", json={"message": "Snow next week?", "two_step": True}).json()
+    assert r["status"] == "declined" and r["narrative"] and "narrative_pending" not in r

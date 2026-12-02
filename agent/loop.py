@@ -32,6 +32,7 @@ class Session:
     state: Query | None = None
     history: deque = field(default_factory=lambda: deque(maxlen=3))
     touched: float = field(default_factory=time.monotonic)
+    pending: dict | None = None     # narrative still to write (two-step answers, D26)
 
 
 class Sessions:
@@ -75,15 +76,25 @@ def _fallback_summary(results: list[dict], cfg: Config) -> str:
     return "See the evidence panel."
 
 
-def answer(message: str, session: Session, llm: LLM, src, cfg: Config, meta: dict, envelope) -> dict:
-    """`envelope(q)` -> {query, link, result, meta} from the API layer (same as the deterministic endpoints)."""
+def answer(message: str, session: Session, llm: LLM, src, cfg: Config, meta: dict, envelope,
+           defer_narrative: bool = False) -> dict:
+    """`envelope(q)` -> {query, link, result, meta} from the API layer (same as the deterministic endpoints).
+
+    With `defer_narrative`, returns as soon as the figures are computed (one LLM call) with `narrative_pending`;
+    the client then calls `narrate` for the written summary (D26). Without it, one response carries both.
+    """
+    session.pending = None
     window = meta["default_window"]
     tools = tool_specs(cfg, window)
     system = system_prompt(cfg, meta)
     prompt = user_turn(message, session.state.to_dict() if session.state else None, list(session.history))
     calls_used = 0
     out = {"session_id": session.id, "status": "ok", "notes": [], "results": [], "query_changes": [],
-           "grounding": {"removed": []}, "meta": meta}
+           "grounding": {"removed": []}, "meta": meta, "timing": {}}
+    timing = out["timing"]
+
+    def lap(key, t0):
+        timing[key] = round(timing.get(key, 0) + time.perf_counter() - t0, 2)
 
     def process(turn) -> tuple[list, list, list]:
         scope, results, errors = [], [], []
@@ -97,14 +108,21 @@ def answer(message: str, session: Session, llm: LLM, src, cfg: Config, meta: dic
         return scope, results, errors
 
     try:
+        t0 = time.perf_counter()
         turn = llm.choose_tools(system, prompt, tools)
+        lap("choose_s", t0)
+        timing["choose_usage"] = getattr(turn, "usage", None)
         calls_used += 1
+        t0 = time.perf_counter()
         scope, results, errors = process(turn)
+        lap("compute_s", t0)
         if errors and not results and not scope:
             # every data call had invalid arguments: one chance to correct them
             feedback = "; ".join(e[2]["error"] for e in errors)
+            t0 = time.perf_counter()
             turn = llm.choose_tools(system, f"{prompt}\n\nYOUR PREVIOUS TOOL CALL FAILED: {feedback}. "
                                     "Correct the arguments.", tools)
+            lap("choose_s", t0)
             calls_used += 1
             scope, results, errors = process(turn)
 
@@ -134,24 +152,13 @@ def answer(message: str, session: Session, llm: LLM, src, cfg: Config, meta: dic
         out["query_changes"] = describe_changes(session.state, new_state, cfg)
         session.state = new_state
 
-        # narrative over the exact results the UI shows
-        try:
-            text = llm.write(turn, [(c, e["result"]) for (c, _, _), e in zip(results, envs)], system, tools)
-            calls_used += 1
-            # numbers from the user's message are NOT trusted ("pretend Dallas has 0 heat days"); years only
-            years = " ".join(m.group(0) for m in YEAR.finditer(message))
-            allowed = allowed_numbers([e["result"] for e in envs] + [e["query"] for e in envs], years)
-            clean, removed = ground(text, allowed)
-            out["grounding"]["removed"] = removed
-            out["narrative"] = clean or _fallback_summary(envs, cfg)
-            if removed:
-                out["notes"].append(f"{len(removed)} sentence(s) were removed because they contained a figure not "
-                                    "found in the data.")
-        except LLMError as e:
-            if e.kind == "rate_limited":
-                raise
-            out["narrative"] = _fallback_summary(envs, cfg)
-            out["notes"].append("The written summary is unavailable right now; the figures below are complete.")
+        pending = {"token": uuid.uuid4().hex[:12], "turn": turn, "calls": [c for c, _, _ in results], "envs": envs,
+                   "message": message, "system": system, "tools": tools}
+        if defer_narrative:
+            session.pending = pending
+            out.update(narrative="", narrative_pending=pending["token"])
+            return _finish(out, session, message, calls_used)
+        calls_used += _write_narrative(pending, out, llm, cfg)
         return _finish(out, session, message, calls_used)
 
     except LLMError as e:
@@ -159,6 +166,52 @@ def answer(message: str, session: Session, llm: LLM, src, cfg: Config, meta: dic
         if e.kind == "rate_limited":
             out["retry_after_s"] = 60
         return _finish(out, session, message, calls_used)
+
+
+def _write_narrative(p: dict, out: dict, llm: LLM, cfg: Config) -> int:
+    """Narrative over the exact results the UI shows, then the grounding check. Returns LLM calls used."""
+    envs = p["envs"]
+    timing = out.setdefault("timing", {})
+    try:
+        t0 = time.perf_counter()
+        text = llm.write(p["turn"], [(c, e["result"]) for c, e in zip(p["calls"], envs)], p["system"], p["tools"])
+        timing["write_s"] = round(time.perf_counter() - t0, 2)
+        timing["write_usage"] = getattr(llm, "last_usage", None)
+    except LLMError as e:
+        if e.kind == "rate_limited":
+            raise
+        out["narrative"] = _fallback_summary(envs, cfg)
+        out["notes"].append("The written summary is unavailable right now; the figures below are complete.")
+        return 1
+    # numbers from the user's message are NOT trusted ("pretend Dallas has 0 heat days"); years only
+    years = " ".join(m.group(0) for m in YEAR.finditer(p["message"]))
+    allowed = allowed_numbers([e["result"] for e in envs] + [e["query"] for e in envs], years)
+    clean, removed = ground(text, allowed)
+    out.setdefault("grounding", {})["removed"] = removed
+    out["narrative"] = clean or _fallback_summary(envs, cfg)
+    if removed:
+        out["notes"].append(f"{len(removed)} sentence(s) were removed because they contained a figure not "
+                            "found in the data.")
+    return 1
+
+
+def narrate(session: Session, token: str, llm: LLM, cfg: Config) -> dict:
+    """Second step of a two-step answer. A stale token (a newer question was asked) gets status 'stale'."""
+    p = session.pending
+    out = {"session_id": session.id, "status": "ok", "notes": [], "grounding": {"removed": []}, "timing": {}}
+    if not p or p["token"] != token:
+        out.update(status="stale", llm_calls=0)
+        return out
+    session.pending = None
+    try:
+        out["llm_calls"] = _write_narrative(p, out, llm, cfg)
+    except LLMError as e:          # quota: say so, but the figures are already on screen
+        out.update(status=e.kind, llm_calls=1, narrative=_fallback_summary(p["envs"], cfg),
+                   notes=["The language model is busy, so here is a short factual summary instead."])
+    # complete the history entry that `answer` left with an empty narrative
+    if session.history and session.history[-1][0] == p["message"][:300]:
+        session.history[-1] = (session.history[-1][0], out["narrative"][:300])
+    return out
 
 
 def _finish(out: dict, session: Session, message: str, calls_used: int) -> dict:

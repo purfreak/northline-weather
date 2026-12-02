@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from agent.llm import make_llm
-from agent.loop import Sessions, answer
+from agent.loop import Sessions, _fallback_summary, answer, narrate
 
 
 class StateIn(BaseModel):
@@ -16,6 +16,12 @@ class StateIn(BaseModel):
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     session_id: str | None = Field(default=None, max_length=64)
+    two_step: bool = False   # the web UI sets this: figures first, written summary from /api/chat/narrative (D26)
+
+
+class NarrativeIn(BaseModel):
+    session_id: str = Field(max_length=64)
+    token: str = Field(max_length=32)
 
 
 def register_chat(app: FastAPI, guard, llm=None) -> None:
@@ -54,6 +60,21 @@ def register_chat(app: FastAPI, guard, llm=None) -> None:
                     "narrative": "The daily question budget is used up. The rankings and hub pages still work.",
                     "results": [], "notes": [], "query_changes": [], "meta": app.state.meta()}
         out = answer(message, session, app.state.llm, app.state.store, app.state.cfg, app.state.meta(),
-                     app.state.envelope)
+                     app.state.envelope, defer_narrative=body.two_step)
+        app.state.limiter.record_llm_calls(out.get("llm_calls", 0))
+        return out
+
+    @app.post("/api/chat/narrative", dependencies=[Depends(guard)])
+    def chat_narrative(body: NarrativeIn):
+        """Second half of a two-step answer. Part of the same question: no extra rate-limit slot, but the
+        LLM call counts against the daily budget; with no budget left, a deterministic summary is returned."""
+        session = sessions.get(body.session_id)
+        p = session.pending
+        if app.state.llm is None or (p and p["token"] == body.token and not app.state.limiter.llm_budget_left()):
+            text = _fallback_summary(p["envs"], app.state.cfg) if p and p["token"] == body.token else ""
+            session.pending = None
+            return {"session_id": session.id, "status": "budget_exhausted" if app.state.llm else "llm_not_configured",
+                    "narrative": text, "notes": [], "grounding": {"removed": []}}
+        out = narrate(session, body.token, app.state.llm, app.state.cfg)
         app.state.limiter.record_llm_calls(out.get("llm_calls", 0))
         return out

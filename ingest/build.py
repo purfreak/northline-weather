@@ -12,7 +12,7 @@ from pathlib import Path
 
 from core.config import ROOT, Config, Hub
 from core.geo import KM_PER_MILE, closest_approach  # noqa: F401  (KM_PER_MILE re-exported for scripts)
-from core.hazards import HubEvent, SourceCoverage, TropicalPass, compute_period_metrics
+from core.hazards import HubEvent, SourceCoverage, TropicalPass, apply_zero_snow_evidence, compute_period_metrics
 from core.periods import Period, last_complete
 from ingest import fetch
 from ingest.parse import parse_ghcn, parse_hurdat, parse_storm_events
@@ -33,7 +33,7 @@ CREATE TABLE tropical_passes (hub_id TEXT, storm_id TEXT, name TEXT, date TEXT, 
                               PRIMARY KEY (hub_id, storm_id));
 CREATE TABLE period_metrics (hub_id TEXT, metric TEXT, period TEXT, kind TEXT, start_year INTEGER,
                              value INTEGER, sufficient INTEGER, coverage REAL, station_id TEXT, reason TEXT,
-                             evidence TEXT, PRIMARY KEY (hub_id, metric, period));
+                             evidence TEXT, basis TEXT, PRIMARY KEY (hub_id, metric, period));
 CREATE TABLE zone_report_counts (hub_id TEXT, year INTEGER, n INTEGER, PRIMARY KEY (hub_id, year));
 CREATE TABLE changes (snapshot_id TEXT, previous_snapshot_id TEXT, kind TEXT, hub_id TEXT, metric TEXT,
                       detail TEXT, payload TEXT);
@@ -146,9 +146,15 @@ def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool, n
     periods = [Period("year", y) for y in range(first_year, as_of.year + 1)] + \
               [Period("winter", y) for y in range(first_year, as_of.year + 1) if Period("winter", y).first_day <= as_of]
     metrics = []
+    zero_snow: dict[str, dict] = {}
     for hub in cfg.hubs:
         hub_events = [HubEvent(r.event_id, r.date, r.event_type, area, label) for r, area, label in events[hub.id].values()]
-        metrics += compute_period_metrics(cfg, hub, obs, hub_events, passes[hub.id], src, periods)
+        hub_metrics = compute_period_metrics(cfg, hub, obs, hub_events, passes[hub.id], src, periods)
+        ev = apply_zero_snow_evidence(cfg, hub, obs, hub_events, hub_metrics)
+        if ev:
+            zero_snow[hub.id] = ev
+            log.info("zero-snow evidence rule applies to %s: %s", hub.id, ev)
+        metrics += hub_metrics
 
     last_year = min(last_complete("year", primary_last), last_complete("year", se_through), last_complete("year", hurdat_through))
     last_winter = min(last_complete("winter", primary_last), last_complete("winter", se_through))
@@ -167,6 +173,7 @@ def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool, n
         "default_window": {"years": [first_year, last_year], "winters": [first_year, last_winter]},
         "inputs": inputs,
         "code_fingerprint": code,
+        "zero_snow_evidence": zero_snow,
         "note": note,
     }
 
@@ -195,9 +202,9 @@ def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool, n
                        (hub.id, t.storm_id, t.name, t.date.isoformat(), t.distance_mi, t.wind_kt))
         for y in range(first_year, as_of.year + 1):
             db.execute("INSERT INTO zone_report_counts VALUES (?,?,?)", (hub.id, y, zone_counts[(hub.id, y)]))
-    db.executemany("INSERT INTO period_metrics VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
+    db.executemany("INSERT INTO period_metrics VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
         (m.hub_id, m.metric, m.period.key, m.period.kind, m.period.start_year, m.value, int(m.sufficient),
-         m.coverage, m.station_id, m.reason, json.dumps(m.evidence, separators=(",", ":"))) for m in metrics])
+         m.coverage, m.station_id, m.reason, json.dumps(m.evidence, separators=(",", ":")), m.basis) for m in metrics])
     db.commit()
     db.execute("VACUUM")
     db.close()

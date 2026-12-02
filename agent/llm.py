@@ -62,6 +62,9 @@ class GeminiLLM:
         if not key:
             raise LLMError("not_configured", "GEMINI_API_KEY is not set")
         self.model = model or os.getenv("LLM_MODEL", "gemini-3.8-flash")
+        # thinking per step; tunable without code changes (see DECISIONS D26)
+        self.thinking = {"choose": os.getenv("LLM_THINKING_CHOOSE", "low"), "write": os.getenv("LLM_THINKING_WRITE", "low")}
+        self.last_usage: dict = {}
         self._client = genai.Client(api_key=key, http_options=types.HttpOptions(
             timeout=60_000,  # ms, per request (tool choice with thinking took >30 s in the live check)
             retry_options=types.HttpRetryOptions(attempts=attempts, initial_delay=1.0, max_delay=2.0)))
@@ -89,7 +92,7 @@ class GeminiLLM:
 
     def choose_tools(self, system: str, user_text: str, tools: list[dict]) -> LLMTurn:
         it = self._create(input=user_text, system_instruction=system, tools=self._decls(tools),
-                          generation_config={"tool_choice": "any", "thinking_level": "low", "max_output_tokens": 2048})
+                          generation_config={"tool_choice": "any", "thinking_level": self.thinking["choose"], "max_output_tokens": 2048})
         calls = [ToolCall(s.id, s.name, dict(s.arguments or {})) for s in (it.steps or [])
                  if getattr(s, "type", None) == "function_call"]
         return LLMTurn(calls, had_text=bool(getattr(it, "output_text", None)) and not calls, handle=it.id,
@@ -100,7 +103,8 @@ class GeminiLLM:
                    "result": [{"type": "text", "text": json.dumps(r, separators=(",", ":"))}]} for c, r in results]
         it = self._create(input=inputs, previous_interaction_id=turn.handle, system_instruction=system,
                           tools=self._decls(tools),
-                          generation_config={"tool_choice": "none", "thinking_level": "low", "max_output_tokens": 1024})
+                          generation_config={"tool_choice": "none", "thinking_level": self.thinking["write"], "max_output_tokens": 1024})
+        self.last_usage = _usage(it)
         text = getattr(it, "output_text", None) or ""
         if not text.strip():
             raise LLMError("bad_response", "empty narrative")

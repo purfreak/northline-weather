@@ -59,6 +59,7 @@ class PeriodMetric:
     station_id: str | None = None
     reason: str | None = None          # why insufficient, human-readable
     evidence: list[dict] = field(default_factory=list)
+    basis: str = "observed"            # or "zero_by_evidence" (D25)
 
 
 def _choose_station(hub: Hub, obs: StationObs, element: str, period: Period, min_cov: float
@@ -167,3 +168,39 @@ def compute_period_metrics(cfg: Config, hub: Hub, obs: StationObs, events: Itera
                    "distance_mi": t.distance_mi, "wind_kt": t.wind_kt} for t in passes if p.contains(t.date)]
             out.append(PeriodMetric(hub.id, "hurricane", p, len(ev), True, coverage=1.0, evidence=ev))
     return out
+
+
+ZERO_SNOW_METRICS = ("snow_days", "winter")
+
+
+def zero_snow_note(n_winters: int) -> str:
+    return f"No snowfall recorded and no winter reports in {n_winters} years; treated as zero"
+
+
+def apply_zero_snow_evidence(cfg: Config, hub: Hub, obs: StationObs, events: Iterable[HubEvent],
+                             metrics: list[PeriodMetric]) -> dict | None:
+    """D25: missing snow data counts as zero ONLY with positive evidence that it does not snow at the hub.
+
+    Qualifies when (1) every quality-checked snowfall reading at any of the hub's stations in the window is 0,
+    (2) at least one complete winter season was fully recorded (so the zeros are a real record, not an empty file),
+    and (3) the hub's forecast zones have no winter-storm, ice-storm, blizzard or heavy-snow reports in the window.
+    Then complete snow/winter periods that lack coverage get value 0, labeled; incomplete periods stay insufficient.
+    Mutates `metrics`; returns the evidence for the manifest, or None if the hub does not qualify.
+    """
+    winter_types = set(cfg.methodology["hazards"]["winter"]["storm_event_types"])
+    readings = [day["snow"] for sid in {s.id for s in hub.stations} for day in obs.get(sid, {}).values() if "snow" in day]
+    reports = [e for e in events if e.event_type in winter_types and e.area == "zone"]
+    seasons = [m for m in metrics if m.metric == "snow_days" and m.period.kind == "winter"
+               and not (m.reason or "").startswith("period not complete")]
+    recorded = [m for m in seasons if m.sufficient]
+    if not readings or any(v > 0 for v in readings) or reports or not recorded:
+        return None
+    note = zero_snow_note(len(seasons))
+    changed = 0
+    for m in metrics:
+        if m.metric in ZERO_SNOW_METRICS and not m.sufficient and not (m.reason or "").startswith("period not complete"):
+            m.value, m.sufficient, m.basis, m.reason, m.evidence = 0, True, "zero_by_evidence", note, []
+            changed += 1
+    return {"note": note, "snowfall_readings": len(readings), "readings_above_zero": 0,
+            "winter_reports": 0, "seasons_fully_recorded": len(recorded), "seasons_in_window": len(seasons),
+            "periods_treated_as_zero": changed}

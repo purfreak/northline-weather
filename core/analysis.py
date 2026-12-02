@@ -49,9 +49,12 @@ def summarize(src: MetricSource, cfg: Config, hub_id: str, metric: str, pr: Peri
     mean = sum(r.value for r in valid) / len(valid) if valid else None
     insufficient = [{"period": Period(pr.kind, r.start_year).label, "reason": r.reason} for r in rows if not r.sufficient]
     missing = n_total - len(rows)
+    assumed = [r for r in valid if r.basis == "zero_by_evidence"]
     out = {"mean_exact": mean, "mean": rnd(mean), "total": sum(r.value for r in valid) if valid else None,
            "n_valid": len(valid), "n_total": n_total, "sufficient": sufficient,
-           "insufficient_periods": insufficient}
+           "insufficient_periods": insufficient,
+           "n_treated_as_zero": len(assumed),
+           "treated_as_zero_note": (f"{assumed[0].reason} ({len(assumed)} of {n_total} periods)") if assumed else None}
     if missing:
         out["insufficient_periods"].append({"period": f"{missing} period(s)", "reason": "not in the snapshot"})
     return out
@@ -118,6 +121,7 @@ def rank(src: MetricSource, cfg: Config, q: Query) -> dict:
                 "share_pct": rnd(100 * c / comp[h], 0) if comp[h] else 0.0,
                 "rank_of_all": s["rank_of_all"], "vs_next": s["vs_next"], "vs_median": s["vs_median"],
                 "insufficient_periods": s["insufficient_periods"],
+                "n_treated_as_zero": s["n_treated_as_zero"], "treated_as_zero_note": s["treated_as_zero_note"],
             }
         rows.append({
             "rank": i + 1, "rank_of_all": order_all.index(h) + 1, "hub": h, "name": names[h],
@@ -195,15 +199,17 @@ def hub_detail(src: MetricSource, cfg: Config, q: Query) -> dict:
     for p in src.periods(q.hub, q.metric, pr.kind, pr.start, pr.end):
         per = Period(pr.kind, p.start_year)
         rows.append({"period": per.label, "value": p.value if p.sufficient else None, "sufficient": p.sufficient,
+                     "treated_as_zero": p.basis == "zero_by_evidence",
                      "coverage_pct": rnd(100 * p.coverage, 1) if p.coverage is not None else None,
                      "station": st_names.get(p.station_id, p.station_id) if p.station_id else None,
                      "station_id": p.station_id, "fallback_station": bool(p.station_id and p.station_id != primary),
-                     "reason": None if p.sufficient else p.reason})
+                     "reason": p.reason if (not p.sufficient or p.basis != "observed") else None})
     s = summarize(src, cfg, q.hub, q.metric, pr)
     out = {"view": "hub_detail", "hub": q.hub, "name": cfg.hubs_by_id[q.hub].name, "metric": q.metric,
            "label": label["label"], "unit": label["unit"], "definition": " ".join(label["definition"].split()),
            "period": {"kind": pr.kind, "start": pr.start, "end": pr.end, "label": pr.label()},
-           "periods": rows, "summary": {k: s[k] for k in ("mean", "total", "n_valid", "n_total", "sufficient")}}
+           "periods": rows, "summary": {k: s[k] for k in ("mean", "total", "n_valid", "n_total", "sufficient", "n_treated_as_zero",
+                                                    "treated_as_zero_note")}}
     if pr.n_periods == 1 and rows and rows[0]["sufficient"]:
         out["value"] = rows[0]["value"]
         out["days"] = src.evidence(q.hub, q.metric, Period(pr.kind, pr.start).key)
