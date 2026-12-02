@@ -70,3 +70,12 @@ def test_numbers_from_the_users_question_are_allowed():
 def test_equivalent_number_forms_match():
     allowed = allowed_numbers([{"v": 12, "w": 0.5}])
     assert ungrounded("12.0 days, 12 days, .5 and 0.50", allowed) == []
+
+
+def test_winter_only_question_defaults_to_winter_seasons(cfg, window):
+    """D24: 'worst in winter' means Nov-Mar seasons unless the caller asks for calendar years."""
+    from core.query import canonicalize
+    assert canonicalize({"hazards": ["winter"], "region": "midwest"}, cfg, window).period.kind == "winter"
+    assert canonicalize({"hazards": ["winter"], "period": {"kind": "year"}}, cfg, window).period.kind == "year"
+    assert canonicalize({"hazards": ["winter", "heat"]}, cfg, window).period.kind == "year"
+    assert canonicalize({}, cfg, window).period.kind == "year"

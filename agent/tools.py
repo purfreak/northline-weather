@@ -21,7 +21,9 @@ def tool_specs(cfg: Config, window: dict) -> list[dict]:
         "description": (f"Time window. Omit for the default: all complete years {y0}-{y1}. "
                         f"kind 'year' = calendar years; kind 'winter' = Nov-Mar seasons identified by their START "
                         f"year (winter {w1} = Nov {w1} to Mar {w1 + 1}). A single period: start = end. "
-                        f"'last year' = year {y1}. 'last winter' = winter {w1}. Winters available {w0}-{w1}."),
+                        f"'last year' = year {y1}. 'last winter' = winter {w1}. Winters available {w0}-{w1}. "
+                        f"For questions about winter weather only, use kind 'winter' (the default when hazards is just "
+                        f"winter) unless the user asks for calendar years."),
         "properties": {"kind": {"type": "string", "enum": ["year", "winter"]},
                        "start": {"type": "integer"}, "end": {"type": "integer"}},
         "required": ["kind"],

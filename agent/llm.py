@@ -54,7 +54,7 @@ class LLM(Protocol):
 
 
 class GeminiLLM:
-    def __init__(self, model: str | None = None, api_key: str | None = None):
+    def __init__(self, model: str | None = None, api_key: str | None = None, attempts: int = 2):
         from google import genai
         from google.genai import types
 
@@ -63,8 +63,8 @@ class GeminiLLM:
             raise LLMError("not_configured", "GEMINI_API_KEY is not set")
         self.model = model or os.getenv("LLM_MODEL", "gemini-3.8-flash")
         self._client = genai.Client(api_key=key, http_options=types.HttpOptions(
-            timeout=30_000,  # ms, per request
-            retry_options=types.HttpRetryOptions(attempts=2, initial_delay=1.0, max_delay=2.0)))
+            timeout=60_000,  # ms, per request (tool choice with thinking took >30 s in the live check)
+            retry_options=types.HttpRetryOptions(attempts=attempts, initial_delay=1.0, max_delay=2.0)))
 
     @staticmethod
     def _decls(tools: list[dict]) -> list[dict]:
@@ -77,7 +77,11 @@ class GeminiLLM:
             return self._client.interactions.create(model=self.model, **body)
         except gi.RateLimitError as e:
             raise LLMError("rate_limited", "The language model is busy (rate limit). Please try again in a minute.") from e
+        except gi.APITimeoutError as e:
+            log.warning("LLM timeout")
+            raise LLMError("unavailable", "The language model took too long to respond. Please try again.") from e
         except (gi.APIConnectionError, gi.InternalServerError) as e:
+            log.warning("LLM unavailable: %s", type(e).__name__)
             raise LLMError("unavailable", "The language model is temporarily unavailable.") from e
         except gi.APIStatusError as e:
             log.warning("LLM API error %s", getattr(e, "status_code", "?"))

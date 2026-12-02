@@ -130,3 +130,10 @@ raw files cut at 2025-06-30 (`--as-of 2025-06-30 --note "simulated earlier refre
 The note is stored with that snapshot and shown in a warning box on the page, so nobody mistakes it for a real past
 release. Most of its 12 rank moves are one effect: Miami's winter coverage reaches 15 of 30 when winter 2025-26 is added
 (D3), Miami enters the overall ranking at #3, and everyone below moves down one place.
+
+## D24. A winter-only question defaults to winter seasons (2026-12-03)
+Found in the live check: for "Which Midwest hubs get hit worst in winter?" the model left out the period type, and the
+default (calendar years) produced "13.9 winter days per year, 28 of 30 years". That number is right, but it's in the
+wrong unit for a winter question: a calendar year splits each winter in two. The fix is deterministic, in
+`canonicalize`: a ranking or damage query whose only hazard is winter defaults to Nov–Mar seasons. An explicit
+`kind: "year"` is still honored. The tool description says the same, so the model and the code agree.

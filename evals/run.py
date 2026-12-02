@@ -21,6 +21,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from api.main import create_app
+from agent.llm import GeminiLLM
 from api.settings import load_settings
 
 HERE = Path(__file__).parent
@@ -101,22 +102,26 @@ def main(argv=None) -> int:
     if not settings.llm_configured:
         print("GEMINI_API_KEY is not set: live evals need it (unit tests do not).")
         return 2
-    client = TestClient(create_app(settings))
+    # no retries at all during evals: a quota error stops the run (free tier; see README)
+    client = TestClient(create_app(settings, llm=GeminiLLM(settings.llm_model, attempts=1)))
     print(f"model {settings.llm_model}, {len(cases)} cases, {n_q} questions, pause {args.pause}s\n")
 
-    report, n_fail, n_warn, calls = [], 0, 0, 0
+    report, n_fail, n_warn, calls, stopped = [], 0, 0, 0, False
     for case in cases:
         prints = []
+        if stopped:
+            break
         for rep in range(case.get("repeat", 1)):
+            if stopped:
+                break
             sid = None
             for i, turn in enumerate(case["turns"]):
-                for attempt in range(3):
-                    t0 = time.time()
-                    out = client.post("/api/chat", json={"message": turn["ask"], "session_id": sid}).json()
-                    if out.get("status") != "rate_limited":
-                        break
-                    print("  rate limited, waiting 60 s")
-                    time.sleep(60)
+                t0 = time.time()
+                out = client.post("/api/chat", json={"message": turn["ask"], "session_id": sid}).json()
+                if out.get("status") == "rate_limited":
+                    print(f"STOP {case['id']}[{i}]: quota/rate-limit error from Gemini; not retrying.")
+                    stopped = True
+                    break
                 sid = out.get("session_id")
                 calls += out.get("llm_calls", 0)
                 fail, warn = check(turn.get("expect", {}), out)
@@ -141,8 +146,10 @@ def main(argv=None) -> int:
     out_dir.mkdir(exist_ok=True)
     path = out_dir / f"{dt.datetime.now():%Y%m%d-%H%M%S}.json"
     path.write_text(json.dumps({"model": settings.llm_model, "turns": report}, indent=2))
+    if stopped:
+        print("\nStopped early on a quota error: the results below are partial.")
     print(f"\n{len(report)} questions, {n_fail} failed, {n_warn} with warnings, {calls} LLM calls -> {path}")
-    return 1 if n_fail else 0
+    return 3 if stopped else (1 if n_fail else 0)
 
 
 if __name__ == "__main__":

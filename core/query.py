@@ -126,7 +126,9 @@ def canonicalize(raw: dict, cfg: Config, window: dict) -> Query:
 
     # period
     p = raw.get("period") or {}
-    kind = p.get("kind") or ("winter" if raw.get("winter") else "year")
+    # default unit: winter seasons for a winter-only question (D24), else calendar years
+    winter_only = view in ("ranking", "damage") and hazards == ("winter",)
+    kind = p.get("kind") or ("winter" if raw.get("winter") or winter_only else "year")
     if kind not in PERIOD_KINDS:
         raise QueryError("period kind must be 'year' or 'winter'")
     lo, hi = window["years"] if kind == "year" else window["winters"]
