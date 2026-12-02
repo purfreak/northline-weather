@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Northline Hub Weather Risk</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18 L10 8 L14 14 L20 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <div class="brand-name">Northline Freight</div>
+        <div class="brand-sub">Hub weather risk</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" data-view="ask" role="tab">Ask</button>
+      <button class="tab" data-view="method" role="tab">Methodology</button>
+      <button class="tab" data-view="changes" role="tab">What changed</button>
+    </nav>
+    <div class="asof" id="asof" title="When the local NOAA snapshot was built and what it covers"></div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main>
+    <!-- ASK -->
+    <section id="view-ask" class="view ask-grid">
+      <div class="panel chat">
+        <div class="chat-log" id="chat-log" aria-live="polite">
+          <div class="empty" id="chat-empty">
+            <h1>Ask about severe weather at your hubs</h1>
+            <p>Answers come from public NOAA records (1996–2025) for Northline's 12 hubs. Every figure in the panel is computed from that data, never by the AI.</p>
+            <div class="suggestions" id="suggestions"></div>
+          </div>
+        </div>
+        <form class="composer" id="composer">
+          <textarea id="input" rows="1" maxlength="500" placeholder="e.g. Which Midwest hubs get hit worst in winter?" aria-label="Your question"></textarea>
+          <button class="btn btn-primary" type="submit" id="send">Ask</button>
+        </form>
+        <div class="composer-hint" id="hint">Follow-ups modify the current question: "ok, and without heat?"</div>
+      </div>
+
+      <div class="panel evidence" id="evidence">
+        <div class="ev-loading">Loading…</div>
+      </div>
+    </section>
+
+    <!-- METHODOLOGY -->
+    <section id="view-method" class="view" hidden>
+      <div class="panel doc" id="method"></div>
+    </section>
+
+    <!-- CHANGES -->
+    <section id="view-changes" class="view" hidden>
+      <div class="panel doc" id="changes"></div>
+    </section>
+  </main>
+
+  <div id="login" class="login" hidden>
+    <form class="panel login-card" id="login-form">
+      <h2>Access code</h2>
+      <p>This pilot is shared with Northline's planning team. Enter the access code you were given.</p>
+      <input id="login-code" type="password" autocomplete="current-password" aria-label="Access code" required>
+      <button class="btn btn-primary" type="submit">Continue</button>
+      <div class="login-error" id="login-error"></div>
+    </form>
+  </div>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

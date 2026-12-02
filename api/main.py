@@ -45,7 +45,7 @@ def params_to_raw(view: str, hazards: str | None = None, weights: str | None = N
             "period": period, **extra}
 
 
-def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, store: Store | None = None, llm=None) -> FastAPI:
     settings = settings or load_settings()
     store = store or Store(settings.db_path)
     cfg = get_config()
@@ -159,7 +159,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     # ------------------------------------------------------------------ chat (agent) + web
     from api.chat import register_chat
-    register_chat(app, guard)
+    register_chat(app, guard, llm)
 
     @app.exception_handler(QueryError)
     async def query_error(_: Request, exc: QueryError):
