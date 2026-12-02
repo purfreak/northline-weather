@@ -25,6 +25,7 @@ Thresholds and weights live in `config/methodology.yaml` (versioned) and are ser
 ### D4. Winter definition: snow ≥ 1.0 in at the station, or a winter storm / blizzard / ice storm / heavy snow report for the hub's zone
 - **Options:** snowfall only; snow depth; cold-temperature days; Storm Events only.
 - **Why:** snowfall alone misses ice storms, which hurt southern hubs (Dallas, Memphis, Atlanta). Reports alone depend on NWS reporting practice. The union of distinct days is explainable in one sentence. "Snow days" (station only) is kept as its own sub-metric so "how many snow days did Denver have in 2025" has exactly one answer. 1.0 in is a common operational "plowable" threshold.
+- **Known limitation:** 1990s reports were sometimes filed across all of a forecast office's zones (e.g. 3 Winter Storm reports for downtown LA's zone in 1996–97, probably mountain snow). We don't read narratives (D15), so these count as filed: 0.1 winter days/yr for LA, each traceable to an event id.
 - **Ask:** at what snowfall does a hub actually slow down? Should extreme cold (e.g. Dallas, Feb 2021) count as winter?
 
 ### D5. Hurricane definition: storm centre within 100 miles at ≥ 34 kt, counted once per storm, Atlantic + NE Pacific
@@ -71,6 +72,11 @@ Thresholds and weights live in `config/methodology.yaml` (versioned) and are ser
 
 ### D20. Comparisons are computed in core, not by the model (user question, 2026-12-03)
 - **Why:** a narrative like "2.5× the next hub" must pass the grounding check. `rank_hubs` and `explain_hub` return, per hazard and for the composite, the ratio and difference to the next-ranked hub and to the median of all 12, pre-rounded as they'd be quoted. The prompt tells the model to quote these fields and never derive numbers. Test: a quoted tool ratio passes; a model-made ratio is stripped.
+
+### D21. Show when adjacent ranks are too close to matter (2026-12-03)
+- **Finding:** on the real data, the default all-hazard top three are within 0.7 points (Houston 49.1, Dallas 48.5, Miami 48.4 of 100). The order is deterministic but rests on methodology choices (thresholds, radius, equal weights).
+- **Decision:** when two adjacent hubs differ by < 2 points, the evidence panel marks them "close", and the narrative can quote the precomputed difference. This guards against a committee reading #1 vs #3 as a real gap.
+- **Ask:** is a "close" band useful, or would they rather see tiers (high / medium / low)?
 
 ### D10. Reported damage shown separately, never in the score
 - **Why:** Priya asked "frequency or cost?", and Marcus said there's no per-hub cost data. Storm Events `DAMAGE_PROPERTY` is all property in the county/zone, often blank, nominal dollars, so it's labeled as such. Blank = unknown (never 0), and the count of unestimated events is shown.
