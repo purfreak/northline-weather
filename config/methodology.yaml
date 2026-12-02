@@ -1,0 +1,80 @@
+# Northline hub weather risk: methodology. Served verbatim at GET /api/methodology.
+# Any change to a threshold, definition or weight MUST bump `version` (it is stamped on every answer).
+version: "1.0.0"
+
+window:
+  first_year: 1996          # Storm Events covers all event types from 1996
+  # last complete year/winter are derived from the snapshot (last date covered by ALL sources)
+
+coverage:
+  min_period_coverage: 0.90   # a period counts only if >= 90 % of its days have a valid value from one station
+  min_valid_period_share: 0.50  # a window average needs >= 50 % of its periods valid, else "insufficient data"
+
+periods:
+  winter_months: [11, 12, 1, 2, 3]   # "winter 2024-25" = 1 Nov 2024 .. 31 Mar 2025
+
+hazards:
+  winter:
+    label: Winter
+    unit: winter days
+    definition: >-
+      A winter day is a day with at least 1.0 in of new snow at the hub's weather station, or a Winter Storm,
+      Blizzard, Ice Storm or Heavy Snow report for the hub's forecast zone. A period with insufficient station
+      snow data is insufficient for winter, even if reports exist.
+    snow_min_mm: 25           # 1.0 in; GHCN stores inch measurements converted to whole mm (1.0 in -> 25)
+    storm_event_types: [Winter Storm, Blizzard, Ice Storm, Heavy Snow]
+    area: zone
+  hurricane:
+    label: Hurricanes
+    unit: storm passes
+    definition: >-
+      A tropical or subtropical storm whose centre passes within 100 miles of the hub at tropical-storm
+      strength (at least 34 knots) or stronger, counted once per storm.
+    radius_miles: 100
+    min_wind_kt: 34
+    tropical_status: [TD, TS, HU, SD, SS]
+    basins: [atlantic, east_pacific]
+  flood:
+    label: Flooding
+    unit: flood days
+    definition: >-
+      A flood day is a day on which a Flood or Flash Flood report began in the hub's county, or a Coastal
+      Flood report began in the hub's forecast zone.
+    county_event_types: [Flood, Flash Flood]
+    zone_event_types: [Coastal Flood]
+  heat:
+    label: Heat
+    unit: heat days
+    definition: A heat day is a day with a maximum temperature of at least 100 °F at the hub's weather station.
+    tmax_min_c10: 378         # 100 °F = 37.8 °C; GHCN stores tenths of °C
+
+metrics:                      # sub-metrics that can be asked for directly; not part of the score
+  snow_days:
+    label: Snow days
+    unit: snow days
+    definition: A day with at least 1.0 in of new snow at the hub's weather station.
+
+scoring:
+  default_weights: {winter: 1, hurricane: 1, flood: 1, heat: 1}
+  max_weight: 5
+  normalization: >-
+    Each hazard is scored 0-100 against the most-affected of all 12 hubs for the same window
+    (100 = worst Northline hub). The score does not depend on which hubs a question lists.
+  composite: Weighted mean of the hazard scores. Equal weights unless the user changes them.
+  tie_break: Composite rounded to 0.1, then hub name.
+
+damage:
+  label: Reported property damage
+  caveat: >-
+    Property damage reported in NOAA Storm Events for the hub's county or forecast zone. Covers all
+    property owners, not Northline's losses. Nominal dollars, not inflation-adjusted. Many reports have no
+    estimate; those are counted separately, never as zero. Never part of the score.
+  hazard_event_types:
+    winter: [Winter Storm, Blizzard, Ice Storm, Heavy Snow]
+    hurricane: [Hurricane, Hurricane (Typhoon), Tropical Storm, Storm Surge/Tide]
+    flood: [Flood, Flash Flood, Coastal Flood]
+    heat: [Heat, Excessive Heat]
+
+changes:
+  metric_change_threshold: 0.05   # report a metric change of >= 5 % between snapshots
+  refresh_cadence: monthly

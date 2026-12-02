@@ -1,0 +1,169 @@
+{
+  "snapshot_id": "20261121-755a35bb",
+  "built_at": "2026-12-02T22:25:11+00:00",
+  "as_of_cutoff": "2026-12-03",
+  "methodology_version": "1.0.0",
+  "data_as_of": {
+    "stations": "2026-11-21",
+    "storm_events": "2026-08-31",
+    "hurricanes": "2025-12-31"
+  },
+  "default_window": {
+    "years": [
+      1996,
+      2025
+    ],
+    "winters": [
+      1996,
+      2025
+    ]
+  },
+  "inputs": {
+    "USW00094846.ncei.csv": "12f9cad21d6168b8",
+    "USW00014922.ncei.csv": "4943e93e931e9fba",
+    "USC00218450.ncei.csv": "071d0fd47ba6ee45",
+    "USW00003947.ncei.csv": "3d6b01a52f29fa36",
+    "USW00014821.ncei.csv": "a7d069e2f744504a",
+    "USW00003017.ncei.csv": "fb51c5e722b6ef5d",
+    "USW00023062.ncei.csv": "f55c4f0ba6b4919b",
+    "USW00003927.ncei.csv": "d89f5c2ad10ff238",
+    "USW00012960.ncei.csv": "9c64be41b0745af3",
+    "USW00012839.ncei.csv": "cbb10f21e7ac1aa8",
+    "USC00085667.ncei.csv": "73697c9f70b0d7c1",
+    "USW00013893.ncei.csv": "f522a7071931d591",
+    "USC00405956.ncei.csv": "80c792b3b415410d",
+    "USW00023174.ncei.csv": "fc360c0480dd2f57",
+    "USC00049152.ncei.csv": "4c18a92dd416c9a9",
+    "USW00024233.ncei.csv": "c7deb4b3511dba3a",
+    "USC00454169.ncei.csv": "41db8b89585795f6",
+    "USW00013874.ncei.csv": "d46fdfd762e9a09a",
+    "USC00094700.ncei.csv": "b178be15282e09d4",
+    "StormEvents_details-ftp_v1.0_d1996_c20260323.csv.gz": "518c43aadbffbf75",
+    "StormEvents_details-ftp_v1.0_d1997_c20260323.csv.gz": "3fdcaa0a839d8b61",
+    "StormEvents_details-ftp_v1.0_d1998_c20260323.csv.gz": "21e4b8d8a88437a2",
+    "StormEvents_details-ftp_v1.0_d1999_c20260323.csv.gz": "c407d09273bc91d6",
+    "StormEvents_details-ftp_v1.0_d2000_c20260323.csv.gz": "a4ca5b02ad766bf5",
+    "StormEvents_details-ftp_v1.0_d2001_c20260323.csv.gz": "77a84aa66aaa9f7f",
+    "StormEvents_details-ftp_v1.0_d2002_c20260323.csv.gz": "6f941b2ea120245e",
+    "StormEvents_details-ftp_v1.0_d2003_c20260323.csv.gz": "f6d23ba4043394a5",
+    "StormEvents_details-ftp_v1.0_d2004_c20260323.csv.gz": "b0827cd69b8d0ddc",
+    "StormEvents_details-ftp_v1.0_d2005_c20260323.csv.gz": "d68e3cbfbe5fb79f",
+    "StormEvents_details-ftp_v1.0_d2006_c20261119.csv.gz": "54b52624b79bc29b",
+    "StormEvents_details-ftp_v1.0_d2007_c20261119.csv.gz": "a0b3d8e793554ffd",
+    "StormEvents_details-ftp_v1.0_d2008_c20260323.csv.gz": "c97260e82760b17b",
+    "StormEvents_details-ftp_v1.0_d2009_c20261119.csv.gz": "88b3cfe2abe118b3",
+    "StormEvents_details-ftp_v1.0_d2010_c20261119.csv.gz": "7877ae748a28b977",
+    "StormEvents_details-ftp_v1.0_d2011_c20261119.csv.gz": "4d6802bd04e04a8d",
+    "StormEvents_details-ftp_v1.0_d2012_c20261119.csv.gz": "37758b9110746dac",
+    "StormEvents_details-ftp_v1.0_d2013_c20260323.csv.gz": "4fa4036ed1c7ea9a",
+    "StormEvents_details-ftp_v1.0_d2014_c20260323.csv.gz": "410b457b1b9628cf",
+    "StormEvents_details-ftp_v1.0_d2015_c20260323.csv.gz": "c4a5a24b8c69ad2b",
+    "StormEvents_details-ftp_v1.0_d2016_c20261119.csv.gz": "dfbc09a108a6b25e",
+    "StormEvents_details-ftp_v1.0_d2017_c20261119.csv.gz": "d52889d1a7c2d7ed",
+    "StormEvents_details-ftp_v1.0_d2018_c20261119.csv.gz": "a78e6af4c2d1d611",
+    "StormEvents_details-ftp_v1.0_d2019_c20261119.csv.gz": "35ae6ee519ff19e0",
+    "StormEvents_details-ftp_v1.0_d2020_c20261119.csv.gz": "7f154656d057a24e",
+    "StormEvents_details-ftp_v1.0_d2021_c20261119.csv.gz": "152e89ea4fae613e",
+    "StormEvents_details-ftp_v1.0_d2022_c20261119.csv.gz": "9dc456141499b465",
+    "StormEvents_details-ftp_v1.0_d2023_c20261119.csv.gz": "731b7c9e73900a81",
+    "StormEvents_details-ftp_v1.0_d2024_c20261119.csv.gz": "c8cd847ae2e0feaf",
+    "StormEvents_details-ftp_v1.0_d2025_c20261119.csv.gz": "dfa4627401446932",
+    "StormEvents_details-ftp_v1.0_d2026_c20261119.csv.gz": "dc9f5ada3c40a567",
+    "hurdat2-1851-2025-092326.txt": "75202780ce56c845",
+    "hurdat2-nepac-1949-2025-092926.txt": "caece626f7038db6"
+  },
+  "zone_gap_warnings": [
+    [
+      "minneapolis",
+      1998
+    ],
+    [
+      "minneapolis",
+      2015
+    ],
+    [
+      "minneapolis",
+      2017
+    ],
+    [
+      "kansas_city",
+      2016
+    ],
+    [
+      "houston",
+      2002
+    ],
+    [
+      "houston",
+      2010
+    ],
+    [
+      "houston",
+      2013
+    ],
+    [
+      "houston",
+      2016
+    ],
+    [
+      "memphis",
+      1996
+    ],
+    [
+      "los_angeles",
+      2003
+    ],
+    [
+      "los_angeles",
+      2008
+    ],
+    [
+      "los_angeles",
+      2010
+    ],
+    [
+      "los_angeles",
+      2011
+    ],
+    [
+      "los_angeles",
+      2012
+    ],
+    [
+      "los_angeles",
+      2013
+    ],
+    [
+      "los_angeles",
+      2015
+    ],
+    [
+      "los_angeles",
+      2017
+    ],
+    [
+      "los_angeles",
+      2019
+    ],
+    [
+      "los_angeles",
+      2020
+    ],
+    [
+      "los_angeles",
+      2022
+    ],
+    [
+      "los_angeles",
+      2023
+    ],
+    [
+      "los_angeles",
+      2024
+    ],
+    [
+      "atlanta",
+      2021
+    ]
+  ]
+}

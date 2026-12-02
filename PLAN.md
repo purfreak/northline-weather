@@ -98,16 +98,16 @@ If no API key is set, steps 2–6 are skipped: chat says "LLM not configured", a
 
 ## 3. Data model (SQLite, one file, committed)
 
-Size estimate: roughly 3–6 MB. Daily values are stored only for the elements and stations used.
+Measured size: **1.7 MB**. Raw daily observations are not stored; each counted day is kept as evidence instead, which is what traceability needs.
 
 | Table | Contents |
 |---|---|
 | `hubs` | id, name, state, lat/lon (city centre), region, county FIPS |
 | `stations` | station id, name, lat/lon, hub id, rank in hub's list (0 = airport) |
-| `daily_obs` | station, date, `snow_mm`, `tmax_c10` (NULL = missing or failed QC; quality-flagged values are dropped) |
 | `storm_events` | event/episode id, hub, hazard, event type, begin/end date, cz type/fips/name, `damage_property_usd` (NULL if blank). **No narrative text is stored.** |
 | `tropical_passes` | storm id, name, year, hub, closest distance (mi), date, interpolated wind (kt) at closest approach |
-| `period_metrics` | hub, metric, period kind (`year`/`winter`), period, value, `sufficient`, coverage, station used. Materialized by core at ingest. |
+| `period_metrics` | hub, metric, period kind (`year`/`winter`), period, value, `sufficient`, coverage, station used, reason if insufficient, and **evidence**: every counted day with its value and source (e.g. `2.6 in snow at USW00003017`, `Winter Storm report, CO-Z040, event 1234567`). Materialized by core at ingest. |
+| `zone_report_counts` | reports of any type per hub zone per year (feeds the zone-mapping gap warning) |
 | `snapshot` / `changes` | manifest + diff rows (see §7) |
 
 Queries aggregate `period_metrics` over a window at request time, which is cheap with 12 hubs × 30 periods.
@@ -197,7 +197,7 @@ Stack: Python 3.12 (uv, locked), FastAPI, uvicorn, pydantic, PyYAML, httpx (inge
 ## 10. Milestones (thin vertical slices; checklist kept current)
 
 - [x] **M0** Read the brief, explore the data sources, write this plan + DECISIONS.md. Approved 2026-12-03 with changes D17 (fixed normalization) and D18 (committee link).
-- [ ] **M1** Scaffold (uv, config files) + ingest → SQLite snapshot. Verify: coverage report matches §1; spot-check Denver 2025 snow days against the raw NCEI file by hand.
+- [x] **M1** Scaffold (uv, config files) + ingest → SQLite snapshot (41 s offline, 1.7 MB). Verified: per-hub coverage matches §1 (Miami winter 15/30, exactly at threshold; LA 30/30 via UCLA); Denver 2025 = 12 snow days, identical to an independent awk count on the raw file; hurricane passes match known storms (Ike, Harvey, Beryl; Katrina, Wilma, Irma; Helene for Atlanta).
 - [ ] **M2** core: metrics, coverage, ranking, explain, damage, grounding + unit tests (LA case, winter boundaries, winter-insufficient-not-reports-only, fixed normalization across filters, determinism, ties, weights, quoted comparisons pass grounding, dateline, damage parsing)
 - [ ] **M3** API deterministic endpoints + API tests
 - [ ] **M4** Agent: `llm.py` (verify SDK details against installed source), tools, state, loop, `/api/chat`; tests with a fake LLM; live run of Dana's 5 questions

@@ -1,0 +1,164 @@
+# Northline hubs: city level (no addresses). Verified against NOAA data on 2026-12-02; see PLAN.md §1.
+#
+# stations: ordered. For each element and period, the first station with sufficient coverage is used
+#           (never mixed within a period). Fallbacks were chosen by measured coverage of the gap years.
+# zones:    NWS forecast zones (Storm Events CZ_TYPE=Z) covering the hub city's home county, lowland
+#           only, with the years each zone number was in use. Matched by state FIPS + zone number.
+# county:   5-digit FIPS (Storm Events CZ_TYPE=C), used for Flood / Flash Flood.
+# lat/lon:  city centre, used for hurricane-track distance.
+
+regions:
+  midwest: [chicago, minneapolis, kansas_city, columbus]
+
+hubs:
+  - id: chicago
+    name: Chicago
+    state: IL
+    lat: 41.8781
+    lon: -87.6298
+    county: {fips: "17031", name: Cook}
+    stations:
+      - {id: USW00094846, name: "Chicago O'Hare Intl Airport"}
+    zones:
+      - {zone: 14, from: 1996}
+      - {zone: 103, from: 2020}
+      - {zone: 104, from: 2020}
+      - {zone: 105, from: 2020}
+
+  - id: minneapolis
+    name: Minneapolis
+    state: MN
+    lat: 44.9778
+    lon: -93.2650
+    county: {fips: "27053", name: Hennepin}
+    stations:
+      - {id: USW00014922, name: "Minneapolis-St Paul Intl Airport"}
+      - {id: USC00218450, name: "University of MN St Paul"}
+    zones:
+      - {zone: 60, from: 1996}
+
+  - id: kansas_city
+    name: Kansas City
+    state: MO
+    lat: 39.0997
+    lon: -94.5786
+    county: {fips: "29095", name: Jackson}
+    stations:
+      - {id: USW00003947, name: "Kansas City Intl Airport"}
+    zones:
+      - {zone: 37, from: 1996}
+
+  - id: columbus
+    name: Columbus
+    state: OH
+    lat: 39.9612
+    lon: -82.9988
+    county: {fips: "39049", name: Franklin}
+    stations:
+      - {id: USW00014821, name: "Columbus John Glenn Intl Airport"}
+    zones:
+      - {zone: 55, from: 1996}
+
+  - id: denver
+    name: Denver
+    state: CO
+    lat: 39.7392
+    lon: -104.9903
+    county: {fips: "08031", name: Denver}
+    stations:
+      - {id: USW00003017, name: "Denver Intl Airport"}
+      - {id: USW00023062, name: "Denver Central Park (former Stapleton)"}
+    zones:
+      - {zone: 40, from: 1996}
+
+  - id: dallas
+    name: Dallas
+    state: TX
+    lat: 32.7767
+    lon: -96.7970
+    county: {fips: "48113", name: Dallas}
+    stations:
+      - {id: USW00003927, name: "Dallas/Fort Worth Intl Airport"}
+    zones:
+      - {zone: 119, from: 1996}
+
+  - id: houston
+    name: Houston
+    state: TX
+    lat: 29.7604
+    lon: -95.3698
+    county: {fips: "48201", name: Harris}
+    stations:
+      - {id: USW00012960, name: "Houston Intercontinental Airport"}
+    zones:
+      - {zone: 213, from: 1996}
+      - {zone: 313, from: 2018}
+
+  - id: miami
+    name: Miami
+    state: FL
+    lat: 25.7617
+    lon: -80.1918
+    county: {fips: "12086", name: Miami-Dade}
+    stations:
+      - {id: USW00012839, name: "Miami Intl Airport"}
+      - {id: USC00085667, name: "Miami NWS Forecast Office"}
+    zones:
+      - {zone: 73, from: 1996}
+      - {zone: 74, from: 1996}
+      - {zone: 173, from: 2007}
+      - {zone: 174, from: 2007}
+
+  - id: memphis
+    name: Memphis
+    state: TN
+    lat: 35.1495
+    lon: -90.0490
+    county: {fips: "47157", name: Shelby}
+    stations:
+      - {id: USW00013893, name: "Memphis Intl Airport"}
+      - {id: USC00405956, name: "Memphis NWS Forecast Office"}
+    zones:
+      - {zone: 88, from: 1996}
+
+  - id: los_angeles
+    name: Los Angeles
+    state: CA
+    lat: 34.0522
+    lon: -118.2437
+    county: {fips: "06037", name: Los Angeles}
+    stations:
+      - {id: USW00023174, name: "Los Angeles Intl Airport"}
+      - {id: USC00049152, name: "UCLA"}
+    zones:
+      - {zone: 41, from: 1996, to: 2021}
+      - {zone: 366, from: 2022}
+      - {zone: 368, from: 2022}
+
+  - id: seattle
+    name: Seattle
+    state: WA
+    lat: 47.6062
+    lon: -122.3321
+    county: {fips: "53033", name: King}
+    stations:
+      - {id: USW00024233, name: "Seattle-Tacoma Intl Airport"}
+      - {id: USC00454169, name: "Kent"}
+    zones:
+      - {zone: 7, from: 1996, to: 2006}
+      - {zone: 508, from: 2006, to: 2014}
+      - {zone: 558, from: 2014}
+      - {zone: 315, from: 2025}
+
+  - id: atlanta
+    name: Atlanta
+    state: GA
+    lat: 33.7490
+    lon: -84.3880
+    county: {fips: "13121", name: Fulton}
+    stations:
+      - {id: USW00013874, name: "Atlanta Hartsfield-Jackson Intl Airport"}
+      - {id: USC00094700, name: "Jonesboro"}
+    zones:
+      - {zone: 33, from: 1996}
+      - {zone: 44, from: 1996}

@@ -1,0 +1,154 @@
+"""Hazard metrics per hub and period, with coverage and evidence. Pure functions (no I/O).
+
+Rules (see config/methodology.yaml):
+- Missing is never zero. A station-based value exists for a period only if one station in the hub's ordered
+  list has a valid observation on >= min_period_coverage of the period's days. Stations are never mixed
+  within a period; the station used is recorded.
+- Winter needs sufficient station snow data for the period. Reports alone never stand in (no
+  "reports only" fallback).
+- A period that extends past what a source covers is insufficient ("incomplete period").
+- Every counted day carries its evidence (station value or Storm Events / HURDAT2 id).
+"""
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Iterable
+
+from core.config import Config, Hub
+from core.periods import Period
+
+# Station observations: station_id -> date -> element -> value (only quality-passed values are present)
+StationObs = dict[str, dict[dt.date, dict[str, int]]]
+
+
+@dataclass(frozen=True)
+class HubEvent:
+    event_id: int
+    date: dt.date
+    event_type: str
+    area: str          # "zone" or "county"
+    area_label: str    # e.g. "CO-Z040" or "county 08031"
+
+
+@dataclass(frozen=True)
+class TropicalPass:
+    storm_id: str
+    name: str
+    date: dt.date
+    distance_mi: float
+    wind_kt: float
+
+
+@dataclass(frozen=True)
+class SourceCoverage:
+    """Last date each source covers (inclusive)."""
+    ghcn: dict[str, dt.date]      # per station: last observation date
+    storm_events: dt.date
+    hurdat: dt.date
+
+
+@dataclass
+class PeriodMetric:
+    hub_id: str
+    metric: str
+    period: Period
+    value: int | None
+    sufficient: bool
+    coverage: float | None = None
+    station_id: str | None = None
+    reason: str | None = None          # why insufficient, human-readable
+    evidence: list[dict] = field(default_factory=list)
+
+
+def _choose_station(hub: Hub, obs: StationObs, element: str, period: Period, min_cov: float
+                    ) -> tuple[str | None, float, dict[str, float]]:
+    """First station in the hub's list meeting coverage. Returns (station or None, its coverage, all coverages)."""
+    covs: dict[str, float] = {}
+    for st in hub.stations:
+        days = obs.get(st.id, {})
+        n = sum(1 for d in period.days() if element in days.get(d, {}))
+        covs[st.id] = n / period.n_days
+        if covs[st.id] >= min_cov:
+            return st.id, covs[st.id], covs
+    return None, max(covs.values(), default=0.0), covs
+
+
+def _low_coverage_reason(element_label: str, covs: dict[str, float]) -> str:
+    parts = ", ".join(f"{sid} {c:.0%}" for sid, c in covs.items())
+    return f"insufficient {element_label} data: no station reached the coverage threshold ({parts})"
+
+
+def compute_period_metrics(cfg: Config, hub: Hub, obs: StationObs, events: Iterable[HubEvent],
+                           passes: Iterable[TropicalPass], src: SourceCoverage,
+                           periods: Iterable[Period]) -> list[PeriodMetric]:
+    meth = cfg.methodology
+    min_cov = float(meth["coverage"]["min_period_coverage"])
+    snow_min = int(meth["hazards"]["winter"]["snow_min_mm"])
+    tmax_min = int(meth["hazards"]["heat"]["tmax_min_c10"])
+    winter_types = set(meth["hazards"]["winter"]["storm_event_types"])
+    flood_county = set(meth["hazards"]["flood"]["county_event_types"])
+    flood_zone = set(meth["hazards"]["flood"]["zone_event_types"])
+    events = sorted(events, key=lambda e: (e.date, e.event_id))
+    passes = sorted(passes, key=lambda p: (p.date, p.storm_id))
+    station_names = {s.id: s.name for s in hub.stations}
+    out: list[PeriodMetric] = []
+
+    for p in periods:
+        ghcn_through = {sid: src.ghcn.get(sid) for sid in station_names}
+        any_station_through = max((d for d in ghcn_through.values() if d), default=None)
+
+        def station_metric(metric: str, element: str, label: str, threshold: int, unit_fn) -> PeriodMetric:
+            if any_station_through is None or any_station_through < p.last_day:
+                return PeriodMetric(hub.id, metric, p, None, False, reason="period not complete in the station data yet")
+            sid, cov, covs = _choose_station(hub, obs, element, p, min_cov)
+            if sid is None:
+                return PeriodMetric(hub.id, metric, p, None, False, coverage=round(cov, 3),
+                                    reason=_low_coverage_reason(label, covs))
+            days = obs[sid]
+            ev = [{"date": d.isoformat(), **unit_fn(days[d][element]), "station": sid}
+                  for d in p.days() if element in days.get(d, {}) and days[d][element] >= threshold]
+            return PeriodMetric(hub.id, metric, p, len(ev), True, coverage=round(cov, 3), station_id=sid, evidence=ev)
+
+        snow = station_metric("snow_days", "snow", "snowfall", snow_min,
+                              lambda v: {"snow_in": round(v / 25.4, 1)})
+        out.append(snow)
+        out.append(station_metric("heat", "tmax", "temperature", tmax_min,
+                                  lambda v: {"tmax_f": round(v / 10 * 9 / 5 + 32)}))
+
+        # Winter = snow days (station) UNION winter-storm report days (zone). Requires sufficient snow data.
+        if not snow.sufficient:
+            out.append(PeriodMetric(hub.id, "winter", p, None, False, coverage=snow.coverage,
+                                    reason=(snow.reason or "") + " (winter needs station snowfall; storm reports alone are not used)"))
+        elif src.storm_events < p.last_day:
+            out.append(PeriodMetric(hub.id, "winter", p, None, False, reason="period not complete in Storm Events yet"))
+        else:
+            by_day: dict[str, list[str]] = {e["date"]: [f'{e["snow_in"]} in snow at {e["station"]}'] for e in snow.evidence}
+            for e in events:
+                if e.event_type in winter_types and e.area == "zone" and p.contains(e.date):
+                    by_day.setdefault(e.date.isoformat(), []).append(f"{e.event_type} report, {e.area_label}, event {e.event_id}")
+            ev = [{"date": d, "sources": s} for d, s in sorted(by_day.items())]
+            out.append(PeriodMetric(hub.id, "winter", p, len(ev), True, coverage=snow.coverage,
+                                    station_id=snow.station_id, evidence=ev))
+
+        # Flood = distinct begin days of county Flood/Flash Flood or zone Coastal Flood reports.
+        if src.storm_events < p.last_day:
+            out.append(PeriodMetric(hub.id, "flood", p, None, False, reason="period not complete in Storm Events yet"))
+        else:
+            by_day = {}
+            for e in events:
+                if p.contains(e.date) and ((e.area == "county" and e.event_type in flood_county)
+                                           or (e.area == "zone" and e.event_type in flood_zone)):
+                    by_day.setdefault(e.date.isoformat(), []).append(f"{e.event_type} report, {e.area_label}, event {e.event_id}")
+            ev = [{"date": d, "sources": s} for d, s in sorted(by_day.items())]
+            out.append(PeriodMetric(hub.id, "flood", p, len(ev), True, coverage=1.0, evidence=ev))
+
+        # Hurricane = distinct storms passing within the radius (closest approach dated within the period).
+        if src.hurdat < p.last_day:
+            out.append(PeriodMetric(hub.id, "hurricane", p, None, False,
+                                    reason="hurricane best-track data not yet published for this period"))
+        else:
+            ev = [{"date": t.date.isoformat(), "storm": f"{t.name.title()} ({t.storm_id})",
+                   "distance_mi": t.distance_mi, "wind_kt": t.wind_kt} for t in passes if p.contains(t.date)]
+            out.append(PeriodMetric(hub.id, "hurricane", p, len(ev), True, coverage=1.0, evidence=ev))
+    return out

@@ -19,6 +19,7 @@ Thresholds and weights live in `config/methodology.yaml` (versioned) and are ser
 ### D3. Missing data: coverage threshold 90 % per period, 50 % of periods per window, station fallbacks
 - **Options:** treat blanks as zero (last year's spreadsheet); impute; drop the hub; fall back to a nearby station.
 - **Why:** blanks-as-zero made LA "safest for snow". A period counts only if ≥ 90 % of its days have a valid, quality-passed value from one station. Each hub has an ordered station list. The airport comes first; fallbacks were chosen by measured coverage of the gap years (Denver Central Park, UCLA, Jonesboro, Memphis WFO, U of MN St Paul, Kent, Miami NWSFO). Stations are never mixed within a period, and the station used is recorded per period. Window averages need ≥ 50 % valid periods. Answers always show "based on N of 30".
+- **Result:** every hub has ≥ 15 of 30 valid winters. **Miami is exactly at the 50 % threshold (15/30)**, so its winter figure is shown with "based on 15 of 30 winters". Raising the threshold would drop Miami from winter rankings.
 - **Ask:** is a station up to ~20 km from the airport acceptable as a stand-in for a hub's weather?
 
 ### D4. Winter definition: snow ≥ 1.0 in at the station, or a winter storm / blizzard / ice storm / heavy snow report for the hub's zone
@@ -29,6 +30,7 @@ Thresholds and weights live in `config/methodology.yaml` (versioned) and are ser
 ### D5. Hurricane definition: storm centre within 100 miles at ≥ 34 kt, counted once per storm, Atlantic + NE Pacific
 - **Options:** 50 mi (only 6 storms each for Miami and Houston in 30 years, too sparse); Storm Events hurricane reports (zone-based, inconsistent); landfall counts.
 - **Why:** 100 mi roughly matches the extent of tropical-storm-force winds and gives a usable sample (Miami 17, Houston 13 in 1996–2025). Distance uses track segments, not just 6-hourly points, with dateline handling. NE Pacific is included so LA isn't zero by construction (Hilary 2023 had become post-tropical before reaching LA; under this definition it doesn't count, and its rain appears in flooding).
+- **Edge cases:** Harvey 2017 counts for Houston at 99 mi; Cindy 2017 and Alex 2022 at 100 mi. Shown in the evidence list with their distance.
 - **Ask:** is 100 miles the right "affects the hub" distance for their operations?
 
 ### D6. Flood definition: days on which a Flood / Flash Flood (county) or Coastal Flood (zone) report began
@@ -45,6 +47,7 @@ Thresholds and weights live in `config/methodology.yaml` (versioned) and are ser
 ### D8. Forecast-zone mapping is explicit and time-aware
 - **Options:** match zone names by regex; current zone–county correlation file.
 - **Why:** zones are renumbered and split over time (Cook 2020, Harris 2018, LA 2022, Seattle three times; one year spells "CENRTRAL COOK", so names aren't reliable keys), and LA County zones include mountains. Name matching would count San Gabriel snowstorms as "Los Angeles". `config/hubs.yaml` lists `(state, zone, valid years)` per hub = the lowland zone(s) covering the hub city's home county. `ingest/discover_zones.py` makes it auditable. The ingest flags any hub-year with zero zone reports as a possible mapping gap.
+- **Gap warnings reviewed (first build, 2026-12-03):** 23 hub-years with zero zone reports. 13 are Los Angeles (its lowland zone gets ~1 report/yr). The rest are scattered single years in zones mapped continuously (e.g. Hennepin 2015 and 2017 have no reports at all in the raw files), so these are real, not mapping errors. The audit also showed TX-Z163 "HOUSTON" is Houston *County*: name matching would have been wrong.
 - **Known bias:** some hubs map to several zones (Miami, Chicago post-2020), others to one. Counting *distinct days*, not reports, limits that.
 - **Ask:** confirm each hub's county (e.g. is the Kansas City hub in Jackson County, or near the airport in Platte?).
 
