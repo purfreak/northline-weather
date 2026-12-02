@@ -108,3 +108,25 @@ Thresholds and weights live in `config/methodology.yaml` (versioned) and are ser
 
 ## Settled inputs (from the customer and the brief)
 12 hubs (Atlanta is the 12th), city level · Midwest = Chicago, Minneapolis, Kansas City, Columbus · "last year" = calendar year; winter = Nov–Mar as one season · hazards: winter, hurricanes, flooding, heat · rank on frequency, losses shown separately · no internal closure data · forecasting and voice out of scope · Python 3.12 / FastAPI / Gemini / SQLite · offline-first snapshot · deploy via Docker + Caddy, deployment itself confirmed separately.
+
+## D22. Snapshot ID covers data, config, cutoff and computing code (2026-12-03)
+The snapshot ID is `<station data date>-<hash>`, where the hash covers the config, every raw input file, the as-of cutoff
+and the source of the modules that compute the numbers (`core/hazards.py`, `geo.py`, `periods.py`, `ingest/parse.py`,
+`ingest/build.py`). So a committee link (D18) flags "data refreshed" whenever its figures *could* differ, including after
+a bug fix in the hazard rules, not only after new NOAA data. Changes to ranking/presentation code (`core/analysis.py`)
+are covered by the methodology version instead.
+
+## D23. What changed: how the diff works and the demo history (2026-12-03)
+`python -m ingest build` diffs the new snapshot against the one it replaces, using the same deterministic core as the
+answers, and stores the result (plus all earlier history) in the new snapshot's `changes` table. Recorded per refresh:
+the comparison header, window roll-forward, methodology version, coverage (a hub entering or leaving a ranking, or the
+number of *missing* periods changing; the window simply growing is not news), rank moves in the default overall and
+per-hazard rankings, per-hazard averages moving at least 5%, and new hazard days/passes dated after the previous
+snapshot's data cut-off. New events include the current, incomplete year: such periods never get a value (they are
+insufficient until complete) but keep their dated evidence so this view can list them.
+
+There has only been one real build so far, so the committed history comes from a **simulated earlier refresh**: the same
+raw files cut at 2025-06-30 (`--as-of 2025-06-30 --note "simulated earlier refresh: ..."`), then the current build on top.
+The note is stored with that snapshot and shown in a warning box on the page, so nobody mistakes it for a real past
+release. Most of its 12 rank moves are one effect: Miami's winter coverage reaches 15 of 30 when winter 2025-26 is added
+(D3), Miami enters the overall ranking at #3, and everyone below moves down one place.

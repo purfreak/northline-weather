@@ -215,8 +215,9 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.plain th { text-align: left; color: var(--text-3); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 table.plain td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text-2); }
 table.plain td:first-child { color: var(--text); font-weight: 600; }
-.change-item { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
-.change-item .kind { font-size: 11.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+.change-group h4 { margin: 18px 0 4px; font-size: 14px; font-weight: 600; }
+.change-group ul { list-style: none; margin: 0; padding: 0; }
+.change-item { padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 14px; font-variant-numeric: tabular-nums; }
 
 /* ---------- overlays ---------- */
 .tooltip {

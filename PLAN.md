@@ -202,7 +202,7 @@ Stack: Python 3.12 (uv, locked), FastAPI, uvicorn, pydantic, PyYAML, httpx (inge
 - [x] **M3** API deterministic endpoints + committee-link endpoint + API tests (70 tests total). Verified over HTTP with a real uvicorn server. A test caught a real bug: `/api/login` rejected every request (model defined inside the app factory).
 - [ ] **M4** Agent: `llm.py` (verify SDK details against installed source), tools, state, loop, `/api/chat`; tests with a fake LLM; live run of Dana's 5 questions
 - [x] **M5** Web UI (incl. Copy link + refreshed-data banner). Hazard palette validated with the dataviz validator (blue/violet adjacency failed; fixed by stack order winter, flood, hurricane, heat). Screenshot review found and fixed: triple legend, mixed decimals, an unexplained "close" tag, noisy comparisons in the explain view, raw station IDs per day, mobile overflow (grid `min-width:auto`). Screenshots via headless Edge using committee links (Linux Chromium lacks system libraries; not installed to avoid sudo).
-- [ ] **M6** Change tracking (`--as-of` snapshot + diff) + What changed view
+- [x] **M6** Change tracking: `ingest/diff.py` (D23), history carried forward, partial-period evidence kept for new events, snapshot ID includes code fingerprint (D22). Demo history = simulated 2025-06-30 refresh, labeled on the page. 84 tests.
 - [ ] **M7** Evals (≈15 cases incl. 3× consistency), run once within free quota
 - [ ] **M8** Dockerfile + compose + Caddy; `docker compose up` verified locally; README/DECISIONS final
 - [ ] **M9** Deploy. **Stops to ask you for the server and domain.**

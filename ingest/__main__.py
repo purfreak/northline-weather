@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--offline", action="store_true", help="use only files already in data/raw/")
     b.add_argument("--raw", type=Path, default=ROOT / "data" / "raw")
     b.add_argument("--out", type=Path, default=ROOT / "data" / "northline.sqlite")
+    b.add_argument("--note", default=None, help="label stored with the snapshot (e.g. 'simulated earlier refresh')")
     b.add_argument("--no-diff", action="store_true", help="do not compute changes against the existing snapshot")
     z = sub.add_parser("discover-zones", help="list forecast zones per hub state across years")
     z.add_argument("states", nargs="*")
@@ -35,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         from ingest.build import build
         from ingest.diff import finalize
         cfg = load_config()
-        res = build(cfg, raw=args.raw, out=args.out, as_of=args.as_of, offline=args.offline)
+        res = build(cfg, raw=args.raw, out=args.out, as_of=args.as_of, offline=args.offline, note=args.note)
         summary = finalize(res["tmp"], args.out, res["manifest"], diff=not args.no_diff)
         print(json.dumps(summary, indent=2))
         return 0

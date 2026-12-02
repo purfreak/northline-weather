@@ -100,7 +100,12 @@ def compute_period_metrics(cfg: Config, hub: Hub, obs: StationObs, events: Itera
 
         def station_metric(metric: str, element: str, label: str, threshold: int, unit_fn) -> PeriodMetric:
             if any_station_through is None or any_station_through < p.last_day:
-                return PeriodMetric(hub.id, metric, p, None, False, reason="period not complete in the station data yet")
+                # partial period: never a value, but keep the dated days seen so far (used by "What changed")
+                sid = next((s for s in station_names if any(element in obs.get(s, {}).get(d, {}) for d in p.days())), None)
+                ev = [] if sid is None else [{"date": d.isoformat(), **unit_fn(obs[sid][d][element]), "station": sid, "partial": True}
+                                             for d in p.days() if element in obs[sid].get(d, {}) and obs[sid][d][element] >= threshold]
+                return PeriodMetric(hub.id, metric, p, None, False, station_id=sid, evidence=ev,
+                                    reason="period not complete in the station data yet")
             sid, cov, covs = _choose_station(hub, obs, element, p, min_cov)
             if sid is None:
                 return PeriodMetric(hub.id, metric, p, None, False, coverage=round(cov, 3),
@@ -117,7 +122,14 @@ def compute_period_metrics(cfg: Config, hub: Hub, obs: StationObs, events: Itera
                                   lambda v: {"tmax_f": round(v / 10 * 9 / 5 + 32)}))
 
         # Winter = snow days (station) UNION winter-storm report days (zone). Requires sufficient snow data.
-        if not snow.sufficient:
+        if not snow.sufficient and snow.reason and snow.reason.startswith("period not complete"):
+            by_day = {e["date"]: [f'{e["snow_in"]} in snow at {e["station"]}'] for e in snow.evidence}
+            for e in events:
+                if e.event_type in winter_types and e.area == "zone" and p.contains(e.date):
+                    by_day.setdefault(e.date.isoformat(), []).append(f"{e.event_type} report, {e.area_label}, event {e.event_id}")
+            out.append(PeriodMetric(hub.id, "winter", p, None, False, reason=snow.reason,
+                                    evidence=[{"date": d, "sources": v, "partial": True} for d, v in sorted(by_day.items())]))
+        elif not snow.sufficient:
             out.append(PeriodMetric(hub.id, "winter", p, None, False, coverage=snow.coverage,
                                     reason=(snow.reason or "") + " (winter needs station snowfall; storm reports alone are not used)"))
         elif src.storm_events < p.last_day:
@@ -132,16 +144,19 @@ def compute_period_metrics(cfg: Config, hub: Hub, obs: StationObs, events: Itera
                                     station_id=snow.station_id, evidence=ev))
 
         # Flood = distinct begin days of county Flood/Flash Flood or zone Coastal Flood reports.
-        if src.storm_events < p.last_day:
-            out.append(PeriodMetric(hub.id, "flood", p, None, False, reason="period not complete in Storm Events yet"))
-        else:
+        flood_partial = src.storm_events < p.last_day
+        if True:
             by_day = {}
             for e in events:
                 if p.contains(e.date) and ((e.area == "county" and e.event_type in flood_county)
                                            or (e.area == "zone" and e.event_type in flood_zone)):
                     by_day.setdefault(e.date.isoformat(), []).append(f"{e.event_type} report, {e.area_label}, event {e.event_id}")
             ev = [{"date": d, "sources": s} for d, s in sorted(by_day.items())]
-            out.append(PeriodMetric(hub.id, "flood", p, len(ev), True, coverage=1.0, evidence=ev))
+            if flood_partial:
+                out.append(PeriodMetric(hub.id, "flood", p, None, False, reason="period not complete in Storm Events yet",
+                                        evidence=[e | {"partial": True} for e in ev]))
+            else:
+                out.append(PeriodMetric(hub.id, "flood", p, len(ev), True, coverage=1.0, evidence=ev))
 
         # Hurricane = distinct storms passing within the radius (closest approach dated within the period).
         if src.hurdat < p.last_day:

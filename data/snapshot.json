@@ -1,6 +1,6 @@
 {
-  "snapshot_id": "20261121-755a35bb",
-  "built_at": "2026-12-02T22:25:11+00:00",
+  "snapshot_id": "20261121-4dbd6c00",
+  "built_at": "2026-12-02T22:53:12+00:00",
   "as_of_cutoff": "2026-12-03",
   "methodology_version": "1.0.0",
   "data_as_of": {
@@ -72,6 +72,8 @@
     "hurdat2-1851-2025-092326.txt": "75202780ce56c845",
     "hurdat2-nepac-1949-2025-092926.txt": "caece626f7038db6"
   },
+  "code_fingerprint": "066d861f68dc7ce2",
+  "note": null,
   "zone_gap_warnings": [
     [
       "minneapolis",

@@ -364,18 +364,33 @@ async function renderMethod() {
       h("li", {}, "Reported damage covers all property owners, is not inflation-adjusted, and many reports have no estimate.")));
 }
 
+const CHANGE_GROUPS = [["window", "Time window"], ["methodology", "Methodology"], ["coverage", "Data coverage (read first: a hub entering or leaving a ranking moves the others)"],
+  ["rank_move", "Rank moves"], ["metric_change", "Averages that moved 5% or more"], ["new_events", "New events since the last refresh"]];
 async function renderChanges() {
   const c = await api("/api/changes");
-  const items = c.changes;
+  const refreshes = [...new Set(c.changes.map((x) => x.snapshot_id))].reverse();   // newest first
+  const blocks = refreshes.map((snap) => {
+    const xs = c.changes.filter((x) => x.snapshot_id === snap);
+    const head = xs.find((x) => x.kind === "refresh");
+    const sim = head && head.payload.previous_note;
+    return h("div", { class: "section" },
+      h("h3", {}, `Refresh to snapshot ${snap}`),
+      head ? h("div", { class: `callout${sim ? " warn" : ""}` }, head.detail) : null,
+      CHANGE_GROUPS.map(([kind, label]) => {
+        const g = xs.filter((x) => x.kind === kind);
+        return g.length ? h("div", { class: "change-group" }, h("h4", {}, `${label} (${g.length})`),
+          h("ul", {}, g.map((x) => h("li", { class: "change-item" }, x.detail)))) : null;
+      }));
+  });
   $("changes").replaceChildren(
     h("h2", {}, "What changed"),
-    h("p", { class: "lead" }, `Each data refresh (intended ${c.refresh_cadence}) is compared with the previous snapshot: rank moves, new events, changes of 5% or more, and coverage changes. Current snapshot ${c.meta.snapshot_id}, data as of ${c.meta.data_as_of.stations}.`),
-    items.length ? h("div", {}, items.map((x) => h("div", { class: "change-item" }, h("div", { class: "kind" }, x.kind.replace(/_/g, " ") + (x.hub_id ? ` · ${hubName(x.hub_id)}` : "")), x.detail)))
-      : h("div", { class: "callout" }, "No changes recorded yet: this is the first snapshot."));
+    h("p", { class: "lead" }, `Each data refresh (intended ${c.refresh_cadence}) is compared with the previous snapshot: rank moves in the default rankings, new events, averages that moved 5% or more, and coverage changes. Current snapshot ${c.meta.snapshot_id}, data as of ${c.meta.data_as_of.stations}.`),
+    ...(blocks.length ? blocks : [h("div", { class: "callout" }, "No changes recorded yet: this is the first snapshot.")]));
 }
 
 /* ------------------------------------------------------------------ navigation, login, boot */
 function show(view) {
+  if (location.hash !== `#${view}`) history.replaceState(null, "", view === "ask" ? location.pathname + location.search : `#${view}`);
   for (const t of document.querySelectorAll(".tab")) t.classList.toggle("is-active", t.dataset.view === view);
   for (const v of ["ask", "method", "changes"]) $(`view-${v}`).hidden = v !== view;
   if (view === "method") renderMethod().catch((e) => $("method").replaceChildren(e.message));
@@ -397,6 +412,7 @@ async function boot() {
   $("suggestions").replaceChildren(...SUGGESTIONS.map(([q, hint], i) =>
     h("button", { class: "suggestion", type: "button", onclick: () => ask(i === 4 ? "Rank all hubs." : q) }, q, h("small", {}, hint))));
   start();
+  if (["#method", "#changes"].includes(location.hash)) show(location.hash.slice(1));
 }
 function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
 

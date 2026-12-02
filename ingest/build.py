@@ -10,7 +10,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from core.config import Config, Hub
+from core.config import ROOT, Config, Hub
 from core.geo import KM_PER_MILE, closest_approach  # noqa: F401  (KM_PER_MILE re-exported for scripts)
 from core.hazards import HubEvent, SourceCoverage, TropicalPass, compute_period_metrics
 from core.periods import Period, last_complete
@@ -18,6 +18,7 @@ from ingest import fetch
 from ingest.parse import parse_ghcn, parse_hurdat, parse_storm_events
 
 log = logging.getLogger("ingest")
+BUILD_CODE = ("core/hazards.py", "core/geo.py", "core/periods.py", "ingest/parse.py", "ingest/build.py")
 
 SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -70,7 +71,7 @@ def _match_hubs(cfg: Config):
     return match
 
 
-def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool) -> dict:
+def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool, note: str | None = None) -> dict:
     meth = cfg.methodology
     first_year = int(meth["window"]["first_year"])
     first_day = dt.date(first_year, 1, 1)
@@ -151,7 +152,10 @@ def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool) -
 
     last_year = min(last_complete("year", primary_last), last_complete("year", se_through), last_complete("year", hurdat_through))
     last_winter = min(last_complete("winter", primary_last), last_complete("winter", se_through))
-    fp = hashlib.sha256((cfg.fingerprint + json.dumps(inputs, sort_keys=True) + as_of.isoformat()).encode()).hexdigest()[:8]
+    # the id changes if the config, any input file, the cutoff OR the code that computes the numbers changes,
+    # so a committee link can always tell whether it is looking at the same figures
+    code = hashlib.sha256(b"".join((ROOT / f).read_bytes() for f in BUILD_CODE)).hexdigest()[:16]
+    fp = hashlib.sha256((cfg.fingerprint + json.dumps(inputs, sort_keys=True) + as_of.isoformat() + code).encode()).hexdigest()[:8]
     snapshot_id = f"{primary_last:%Y%m%d}-{fp}"
     manifest = {
         "snapshot_id": snapshot_id,
@@ -162,6 +166,8 @@ def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool) -
                        "hurricanes": hurdat_through.isoformat()},
         "default_window": {"years": [first_year, last_year], "winters": [first_year, last_winter]},
         "inputs": inputs,
+        "code_fingerprint": code,
+        "note": note,
     }
 
     # --- Write -----------------------------------------------------------------------------------
