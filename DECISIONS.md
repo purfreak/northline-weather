@@ -386,6 +386,10 @@ and fixed on the way:
 - The Data notes wrapped into narrow columns; the text now wraps under the badge, and the Hub column is wider.
 - A removed hazard showed both "+" and an empty dot; the dot is gone.
 
+**"Very close" follows the list being shown (user, same day).** When hubs are filtered, the "very close to the next
+hub" note compares neighbours in the list being shown, so it can change with the filter; the scores never do. Kept
+that way: the note describes the order on screen.
+
 ---
 
 ## Settled inputs (from the customer and the brief)

@@ -3,8 +3,10 @@
 Ask plain-English questions about historical severe weather at Northline Freight's 12 hubs ("Which Midwest hubs get
 hit worst in winter?", "ok, and without heat?") and get answers in which **every number is computed from public NOAA
 data by deterministic code**, never by the AI. Each answer comes with an evidence panel: ranking, per-hazard
-breakdown, coverage warnings, data-as-of date, methodology version and source links. It also gets a **shareable link**
-that reopens the same result without any AI call.
+breakdown, "Data note" badges that explain coverage gaps and reporting changes, the data period, the methodology
+version and the NOAA sources. Hazards can be toggled and hubs chosen (all, Midwest or any set) without an AI call;
+follow-up questions keep those choices. Each answer also gets a **shareable link** that reopens the same result
+without any AI call.
 
 - **Data:** NOAA GHCN-Daily (station snow and temperature), NOAA Storm Events (winter-storm and flood reports, reported
   damage) and NHC HURDAT2 (hurricane tracks). Default window 1996–2025. The app runs from a committed snapshot
@@ -92,7 +94,7 @@ uv run python -m ingest discover-zones TX FL  # list forecast zones per state, m
 A build downloads to `data/raw/` (gitignored), validates each file, writes `data/northline.sqlite` atomically, and
 records what changed since the previous snapshot (rank moves, new events, coverage). Those changes appear on the
 **What changed** page. The snapshot ID changes whenever the data, the config or the computing code changes, so an old
-shared link shows "Data refreshed since this link was created". Hubs, stations and zones are in `config/hubs.yaml`;
+shared link shows "The data has been updated since this link was created". Hubs, stations and zones are in `config/hubs.yaml`;
 thresholds and weights are in `config/methodology.yaml`.
 
 ## Tests and evals
