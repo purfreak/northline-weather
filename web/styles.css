@@ -234,7 +234,14 @@ table.plain td:first-child { color: var(--text); font-weight: 600; }
 .login { position: fixed; inset: 0; background: rgba(15, 27, 45, .35); display: grid; place-items: center; z-index: 50; }
 .login-card { padding: 24px; width: min(380px, 92vw); display: flex; flex-direction: column; gap: 12px; }
 .login-card p { margin: 0; color: var(--text-2); font-size: 14px; }
-.login-card input { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 9px 11px; }
+.code-field { position: relative; display: flex; }
+.login-card input { flex: 1; min-width: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 9px 44px 9px 11px; font: inherit; }
+.code-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px;
+  display: grid; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); cursor: pointer; }
+.code-toggle:hover { color: var(--text); background: rgba(15, 27, 45, .06); }
+.code-toggle:focus-visible { outline: 2px solid #0b4f6c; outline-offset: 1px; }
+.code-toggle .eye-closed, .code-toggle[aria-pressed="true"] .eye-open { display: none; }
+.code-toggle[aria-pressed="true"] .eye-closed { display: block; }
 .login-error { color: #b42318; font-size: 13px; min-height: 1em; }
 
 /* ---------- small screens ---------- */

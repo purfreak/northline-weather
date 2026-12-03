@@ -1,13 +1,14 @@
 """Access code and rate limiting (Sam: "what stops people using it as a free chatbot").
 
 - A shared access code (ACCESS_CODE) protects /api/* except /health and /api/login. Off when unset (local dev).
-- Wrong access codes are limited per client IP (10 per 10 minutes by default), on /api/login and on the header.
+- Wrong access codes are limited per client IP (30 in 10 minutes -> 2-minute lockout), on /api/login and the header.
 - Chat is rate-limited per client (per minute and per day) and the whole service has a daily LLM-call budget,
   which keeps a public URL from draining the Gemini quota.
 """
 from __future__ import annotations
 
 import hmac
+import math
 import time
 from collections import defaultdict, deque
 
@@ -26,30 +27,38 @@ def client_ip(request: Request, header: str | None) -> str:
 
 
 class FailedCodes:
-    """Wrong access codes per client IP in a sliding window. Over the limit, every code attempt from that IP gets
-    429 (the right code too, or guessing would simply continue). Requests that present no code don't count."""
+    """Wrong access codes per client IP. `limit` wrong codes within `window_s` lock that IP for `lockout_s`; while
+    locked, every code attempt from it gets 429 (the right code too, or guessing would simply continue). The lock
+    resets the count, so after it the IP starts fresh. Requests that present no code never count. Generous by design
+    (D29): reviewers may share one office IP, so one person's typos shouldn't lock everyone out for long."""
 
-    def __init__(self, limit: int, window_s: int):
-        self.limit, self.window_s = limit, window_s
+    def __init__(self, limit: int, window_s: int, lockout_s: int):
+        self.limit, self.window_s, self.lockout_s = limit, window_s, lockout_s
         self.fails: dict[str, deque] = defaultdict(deque)
-
-    def _recent(self, ip: str) -> deque:
-        q, now = self.fails[ip], time.monotonic()
-        while q and now - q[0] > self.window_s:
-            q.popleft()
-        return q
+        self.locked_until: dict[str, float] = {}
 
     def check(self, ip: str) -> None:
-        q = self._recent(ip)
-        if len(q) >= self.limit:
-            wait = int(self.window_s - (time.monotonic() - q[0])) + 1
-            raise HTTPException(429, f"Too many wrong access codes. Try again in {max(1, round(wait / 60))} min.",
-                                headers={"Retry-After": str(wait)})
+        until = self.locked_until.get(ip)
+        if until is None:
+            return
+        left = until - time.monotonic()
+        if left <= 0:
+            del self.locked_until[ip]
+            return
+        raise HTTPException(429, f"Too many attempts. Please wait {math.ceil(left / 60)} min and try again.",
+                            headers={"Retry-After": str(math.ceil(left))})
 
     def record(self, ip: str) -> None:
-        self._recent(ip).append(time.monotonic())
+        now = time.monotonic()
+        q = self.fails[ip]
+        while q and now - q[0] > self.window_s:
+            q.popleft()
+        q.append(now)
+        if len(q) >= self.limit:
+            self.locked_until[ip] = now + self.lockout_s
+            del self.fails[ip]
         if len(self.fails) > 10_000:           # bound memory: drop IPs with nothing recent
-            for k in [k for k, v in self.fails.items() if not v]:
+            for k in [k for k, v in self.fails.items() if not v or now - v[-1] > self.window_s]:
                 del self.fails[k]
 
 
@@ -60,7 +69,7 @@ def code_matches(given: str, code: str) -> bool:
 def check_access(request: Request, code: str | None, failed: FailedCodes | None = None, ip: str = "unknown") -> None:
     if not code:
         return
-    given = request.headers.get("x-access-code") or request.cookies.get(COOKIE) or ""
+    given = (request.headers.get("x-access-code") or request.cookies.get(COOKIE) or "").strip()
     if given and failed:
         failed.check(ip)
     if not code_matches(given, code):

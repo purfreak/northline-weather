@@ -115,40 +115,77 @@ def test_security_headers_are_set_by_the_app(client):
     assert "content-security-policy" not in client.get("/docs").headers   # Swagger UI needs its CDN
 
 
-def test_wrong_access_codes_are_limited_per_ip():
-    """10 wrong codes per IP per 10 minutes, counted across /api/login and the header; then 429, even for the right
-    code (or guessing would just continue). Other IPs are unaffected; requests with no code never count."""
-    c = TestClient(create_app(settings(access_code="ridge-test", client_ip_header="cf-connecting-ip")))
+
+def _locked_app(**kw):
+    return TestClient(create_app(settings(access_code="ridge-test", client_ip_header="cf-connecting-ip", **kw)))
+
+
+def test_wrong_access_codes_lock_an_ip_after_30_for_2_minutes():
+    """30 wrong codes per IP in 10 minutes, counted across /api/login and the header, then a 2-minute lockout during
+    which every code attempt from that IP gets 429, the right code too. Other IPs are unaffected; requests with no
+    code never count."""
+    c = _locked_app()
     a, b = {"cf-connecting-ip": "203.0.113.7"}, {"cf-connecting-ip": "198.51.100.2"}
-    for _ in range(20):
+    for _ in range(40):
         assert c.get("/api/meta", headers=a).status_code == 401          # no code: never counted
-    for i in range(10):
+    for i in range(29):
         r = (c.post("/api/login", json={"code": f"guess{i}"}, headers=a) if i % 2
              else c.get("/api/meta", headers=a | {"x-access-code": f"guess{i}"}))
         assert r.status_code == 401
+    assert c.post("/api/login", json={"code": "ridge-test"}, headers=a).status_code == 200   # 29 wrong: still fine
+    assert c.post("/api/login", json={"code": "typo"}, headers=a).status_code == 401         # 30th wrong: locks
     r = c.post("/api/login", json={"code": "ridge-test"}, headers=a)
-    assert r.status_code == 429 and int(r.headers["retry-after"]) > 0 and "Try again" in r.json()["detail"]
+    assert r.status_code == 429 and r.json()["detail"] == "Too many attempts. Please wait 2 min and try again."
+    assert 110 <= int(r.headers["retry-after"]) <= 120
     assert c.get("/api/meta", headers=a | {"x-access-code": "ridge-test"}).status_code == 429
     assert c.post("/api/login", json={"code": "ridge-test"}, headers=b).status_code == 200   # another IP is fine
 
 
+def test_lockout_lasts_two_minutes_then_starts_fresh(monkeypatch):
+    import api.security as sec
+    clock = [1000.0]
+    monkeypatch.setattr(sec.time, "monotonic", lambda: clock[0])
+    f = sec.FailedCodes(limit=30, window_s=600, lockout_s=120)
+    for _ in range(30):
+        clock[0] += 1
+        f.record("1.2.3.4")
+    with pytest.raises(sec.HTTPException) as e:
+        f.check("1.2.3.4")
+    assert e.value.status_code == 429 and "wait 2 min" in e.value.detail
+    clock[0] += 61
+    with pytest.raises(sec.HTTPException) as e:
+        f.check("1.2.3.4")
+    assert "wait 1 min" in e.value.detail
+    clock[0] += 60
+    f.check("1.2.3.4")                                   # lockout over
+    f.record("1.2.3.4")                                  # a typo after the lockout doesn't re-lock: the count restarted
+    f.check("1.2.3.4")
+
+
+def test_failures_older_than_the_window_dont_count(monkeypatch):
+    import api.security as sec
+    clock = [1000.0]
+    monkeypatch.setattr(sec.time, "monotonic", lambda: clock[0])
+    f = sec.FailedCodes(limit=30, window_s=600, lockout_s=120)
+    for _ in range(29):
+        f.record("1.2.3.4")
+    clock[0] += 601
+    f.record("1.2.3.4")                                  # the 29 earlier ones have expired
+    f.check("1.2.3.4")
+
+
 def test_forwarded_for_cannot_dodge_the_limit():
     """Behind Cloudflare the IP comes from CF-Connecting-IP; a caller-supplied X-Forwarded-For changes nothing."""
-    c = TestClient(create_app(settings(access_code="ridge-test", client_ip_header="cf-connecting-ip")))
-    for i in range(10):
+    c = _locked_app()
+    for i in range(30):
         c.post("/api/login", json={"code": "x"}, headers={"cf-connecting-ip": "203.0.113.9", "x-forwarded-for": f"10.0.0.{i}"})
     r = c.post("/api/login", json={"code": "x"}, headers={"cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "10.9.9.9"})
     assert r.status_code == 429
 
 
-def test_window_expiry_lifts_the_limit(monkeypatch):
-    import api.security as sec
-    clock = [1000.0]
-    monkeypatch.setattr(sec.time, "monotonic", lambda: clock[0])
-    f = sec.FailedCodes(limit=10, window_s=600)
-    for _ in range(10):
-        f.record("1.2.3.4")
-    with pytest.raises(Exception):
-        f.check("1.2.3.4")
-    clock[0] += 601
-    f.check("1.2.3.4")                                                    # no exception: the window has passed
+def test_access_code_with_surrounding_spaces_is_accepted():
+    c = _locked_app()
+    assert c.post("/api/login", json={"code": "  ridge-test \n"}).status_code == 200
+    assert c.get("/api/meta").status_code == 200                        # the cookie holds the trimmed code
+    assert c.get("/api/meta", headers={"x-access-code": " ridge-test "}).status_code == 200
+    assert c.post("/api/login", json={"code": "ridge test"}).status_code == 401   # inner spaces still matter

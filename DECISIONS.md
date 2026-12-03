@@ -287,11 +287,24 @@ cap on the paid tier.
 middleware now sets them on every response, so they hold behind any proxy. The FastAPI `/docs` page is exempt from
 the CSP because it loads Swagger from a CDN. Checked: the page renders under the CSP.
 
-**Wrong access codes are limited per IP (user request).** Before this there was no limit at all. Now: 10 wrong codes
-per IP per 10 minutes, counted on `/api/login` and on the `x-access-code` header. Over the limit, *every* code
-attempt from that IP gets 429 with `Retry-After`, including the right one; otherwise guessing could carry on through
-the limit. Requests that present no code don't count, so opening the page before logging in can't lock anyone out.
-Trade-off: people behind one office IP share the allowance.
+**Wrong access codes are limited per IP (user request).** Before this there was no limit at all. Wrong codes are
+counted per IP on `/api/login` and on the `x-access-code` header. Requests that present no code don't count, so
+opening the page before logging in can't lock anyone out.
+- **First version:** 10 wrong codes per 10 minutes, then 429 until the window passed (up to 10 minutes).
+- **Loosened the same day (user):** reviewers may share one office IP, so one person's typos shouldn't lock everyone
+  out. Now **30 wrong codes within 10 minutes lock that IP for 2 minutes**.
+- **While locked:** every code attempt gets 429, "Too many attempts. Please wait N min and try again.", with
+  `Retry-After`, the right code included; otherwise guessing could carry on through the lockout. The lockout resets
+  the count, so afterwards one typo doesn't re-lock.
+- **Why 30 / 2 minutes is still enough:** at most about 30 guesses every 2 minutes per IP.
+- **Tests:** the limits are tested in unit tests, not against the public URL.
+
+**Login page usability (user).**
+- **Show/hide toggle:** an eye button on the code field. It's a real `<button>`, so Tab and Space/Enter work; its
+  `aria-label` switches between "Show access code" and "Hide access code", with `aria-pressed`.
+- **Spaces:** surrounding spaces are trimmed in the browser and on the server (login and header).
+- **Enter:** submits the form.
+- **Checked in Edge, by keyboard only:** the toggle, then a padded code submitted with Enter.
 
 **The client IP comes from `CF-Connecting-IP`, not `X-Forwarded-For` (found while adding the limit).** uvicorn runs
 with `--forwarded-allow-ips *` and then takes the *leftmost* `X-Forwarded-For` entry. Through Cloudflare the caller
@@ -308,8 +321,9 @@ chat rate limit, which used the caller-chosen session ID before.
   62.5, Kansas City 48.8. Figures in 6.4 s; summary written by the model.
 - Follow-up "And for flooding instead?": flooding, Midwest kept, 1996–2025, Chicago first. Figures in 3.0 s; summary
   written by the model.
-- Lockout: 8 more wrong codes, each with a different fake `X-Forwarded-For`. The 11th wrong attempt got 429 ("Try
-  again in 10 min"), the right code was refused while locked, and `/health` stayed open.
+- Lockout (first version, 10 per 10 min): 8 more wrong codes, each with a different fake `X-Forwarded-For`. The
+  11th wrong attempt got 429, the right code was refused while locked, and `/health` stayed open. Not repeated for
+  the loosened limit: that's covered by unit tests.
 
 ---
 

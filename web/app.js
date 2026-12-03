@@ -464,8 +464,17 @@ async function boot() {
   for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => show(t.dataset.view));
   $("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    try { await api("/api/login", { method: "POST", body: JSON.stringify({ code: $("login-code").value }) }); $("login").hidden = true; start(); }
+    const code = $("login-code").value.trim();             // pasted codes often carry spaces (the server trims too)
+    if (!code) { $("login-error").textContent = "Enter the access code."; return; }
+    try { await api("/api/login", { method: "POST", body: JSON.stringify({ code }) }); $("login").hidden = true; $("login-error").textContent = ""; start(); }
     catch (err) { $("login-error").textContent = err.message === "access code required" ? "Wrong code." : err.message; }
+  });
+  $("login-toggle").addEventListener("click", () => {
+    const field = $("login-code"), show = field.type === "password";
+    field.type = show ? "text" : "password";
+    $("login-toggle").setAttribute("aria-pressed", String(show));
+    $("login-toggle").setAttribute("aria-label", show ? "Hide access code" : "Show access code");
+    field.focus();
   });
   const input = $("input");
   $("composer").addEventListener("submit", (e) => { e.preventDefault(); const v = input.value; input.value = ""; autosize(); ask(v); });

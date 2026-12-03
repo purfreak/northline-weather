@@ -72,7 +72,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None, llm
             h.setdefault("Strict-Transport-Security", "max-age=31536000")
         return response
 
-    failed_codes = FailedCodes(settings.code_attempts, settings.code_window_s)
+    failed_codes = FailedCodes(settings.code_attempts, settings.code_window_s, settings.code_lockout_s)
     app.state.client_ip = lambda request: client_ip(request, settings.client_ip_header)
 
     def guard(request: Request) -> None:
@@ -109,10 +109,11 @@ def create_app(settings: Settings | None = None, store: Store | None = None, llm
             return {"ok": True}
         ip = app.state.client_ip(request)
         failed_codes.check(ip)
-        if not code_matches(body.code, settings.access_code):
+        code = body.code.strip()                     # pasted codes often carry spaces
+        if not code_matches(code, settings.access_code):
             failed_codes.record(ip)
             raise HTTPException(401, "wrong access code")
-        response.set_cookie(COOKIE, body.code, httponly=True, samesite="strict", secure=settings.cookie_secure,
+        response.set_cookie(COOKIE, code, httponly=True, samesite="strict", secure=settings.cookie_secure,
                             max_age=30 * 86400)
         return {"ok": True}
 

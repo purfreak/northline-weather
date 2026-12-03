@@ -16,7 +16,7 @@ that reopens the same result without any AI call.
   (every judgment call, D1–D29).
 
 **Status (2026-12-03, feature freeze):** live at **https://northline.dmitriyp.ru** (access code required).
-Methodology 1.2.0, snapshot `20261121-47fb577e`. 113 unit tests pass; the live eval set passes 18 of 18 on the web
+Methodology 1.2.0, snapshot `20261121-47fb577e`. 115 unit tests pass; the live eval set passes 18 of 18 on the web
 UI's figures-first path.
 
 ## Quick start
@@ -66,7 +66,7 @@ docker compose ps                                           # expect: northline-
 | `GEMINI_API_KEY` | (empty) | Enables chat. Without it, chat shows "LLM not configured"; tables, links, methodology and tests still work. |
 | `LLM_MODEL` | `gemini-3.8-flash` | Gemini model id. |
 | `ACCESS_CODE` | (empty = open) | Shared access code required by every `/api` route. |
-| `ACCESS_CODE_ATTEMPTS` / `ACCESS_CODE_WINDOW_S` | 10 / 600 | Wrong codes allowed per client IP per window; then HTTP 429 for every code attempt from that IP until the window passes. |
+| `ACCESS_CODE_ATTEMPTS` / `ACCESS_CODE_WINDOW_S` / `ACCESS_CODE_LOCKOUT_S` | 30 / 600 / 120 | This many wrong codes from one client IP within the window lock that IP for the lockout time (HTTP 429, "Too many attempts. Please wait N min and try again."). |
 | `CLIENT_IP_HEADER` | `cf-connecting-ip` (compose) | Header with the real client IP. Set it empty when not behind Cloudflare. |
 | `APP_PORT` | 8000 | Host port, bound to 127.0.0.1 only (production: 8010). |
 | `MAX_INPUT_CHARS` | 500 | Longest accepted question. |
@@ -169,8 +169,8 @@ How the service behaves:
   and links to What changed; old snapshots aren't kept, so an old link can't show the old numbers (D18).
 - **One process, in-memory state.** Chat sessions and rate limits live in memory: a restart clears open
   conversations (figures and links are unaffected), and more than one instance would need a shared store.
-- **One shared access code**, no user accounts. Wrong codes are limited per IP (10 per 10 minutes); people behind
-  one office IP share that allowance, so someone mistyping repeatedly can lock colleagues out for up to 10 minutes.
+- **One shared access code**, no user accounts. Wrong codes are limited per IP (30 in 10 minutes lock it for 2 minutes);
+  people behind one office IP share that allowance.
   The counters are in memory and reset on restart.
 - **Refresh is manual.** `python -m ingest build` runs on demand; nothing schedules it, and there are no email or
   push alerts (D12).
