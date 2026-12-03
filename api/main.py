@@ -110,6 +110,8 @@ def create_app(settings: Settings | None = None, store: Store | None = None, llm
                     "hurricanes": "NOAA NHC HURDAT2 best tracks, Atlantic and NE Pacific (https://www.nhc.noaa.gov/data/hurdat/)"},
                 "zero_snow_evidence": {h: store.meta.get("zero_snow_evidence", {})[h] | {"name": cfg.hubs_by_id[h].name}
                                        for h in store.meta.get("zero_snow_evidence", {})},
+                "reporting_change": {"definition": " ".join(cfg.methodology["reporting_change"]["definition"].split()),
+                                     "flags": store.meta.get("reporting_change_flags", [])},
                 "snapshot": meta()}
 
     @app.get("/api/rankings", dependencies=[Depends(guard)])

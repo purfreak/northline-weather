@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from agent.llm import make_llm
-from agent.loop import Sessions, _fallback_summary, answer, narrate
+from agent.loop import Sessions, _fallback_summary, _with_reporting_notes, answer, narrate
 
 
 class StateIn(BaseModel):
@@ -71,7 +71,8 @@ def register_chat(app: FastAPI, guard, llm=None) -> None:
         session = sessions.get(body.session_id)
         p = session.pending
         if app.state.llm is None or (p and p["token"] == body.token and not app.state.limiter.llm_budget_left()):
-            text = _fallback_summary(p["envs"], app.state.cfg) if p and p["token"] == body.token else ""
+            text = (_with_reporting_notes(_fallback_summary(p["envs"], app.state.cfg), p["envs"])
+                    if p and p["token"] == body.token else "")
             session.pending = None
             return {"session_id": session.id, "status": "budget_exhausted" if app.state.llm else "llm_not_configured",
                     "narrative": text, "notes": [], "grounding": {"removed": []}}

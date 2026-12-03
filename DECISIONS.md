@@ -189,3 +189,46 @@ Measured on gemini-3.8-flash, free tier, Dana's five questions:
   The one-step API stays for evals and API clients.
 - Request timeout raised to 60 s (D24 follow-up). Remaining lever, not taken: a paid tier or a different model, which
   is an outward-facing cost decision.
+
+## D27. Reporting-change check, heavy-rain cross-check, Miami flood label (2026-12-03, methodology 1.2.0)
+**Finding.** Miami's flood days went from 2.0 a year (1996–2015) to 13.8 (2016–2025) while days with 2 in or more of
+rain at the airport stayed flat (6.5 vs 6.7). The jump is a step in 2015 and is reporting, not weather. The Miami NWS
+office began filing Coastal Flood reports for king tides (2 reports in 2007–2014, 36 in 2015, all Aug–Nov) and
+recording rain-driven street flooding as "Flood" (1 report in 1996–2014, about 10 a year since; only 2 of 104 mention
+tides). Every other hub changed by 0.4–1.8× between the periods; Miami by 11.4×. Before 2015 Miami ranked #10 of 12 for
+flooding; over 30 years it is #2. Its #3 overall holds without flooding (#4), on hurricanes.
+
+**Decision (user).** Keep the published counts in the score. Rejected: a 1996–2014 view, and counting Flash Flood only
+(Flash Flood also rose 2.4×, so it isn't clean either). Instead:
+1. **Label.** A flagged figure carries the tag "Reporting changed in 2015; see Methodology" wherever it appears:
+   ranking row, why view, hub view, the data the AI writes from, and the Methodology page (with the computed detail,
+   including the rank before the step). The answer always mentions it: the prompt asks for it, and if the written
+   summary doesn't, the code appends a fixed sentence built only from the result fields, so grounding passes.
+2. **Heavy-rain days** (at least 2.0 in of rain at the station, same coverage and fallback rules as other station
+   metrics) for every hub, shown next to flood days in the hub view and the why view. Not scored.
+3. **General check, not a hand label** (`core/reporting.py`, every build): split the default window into two equal
+   halves (1996–2010, 2011–2025); flag a hub-hazard when reported days in the later half are more than 3× the earlier
+   half while heavy-rain days changed by less than 30%. Added guard (mine): at least 10 reported days in the later
+   half, so a handful of reports can't make a "trend". The step year is the best two-level (least-squares) split,
+   with at least 3 years on each side. My first version picked the split with the largest gap in means; it said 2019
+   because Miami's peak years come later, and was replaced. New and cleared flags appear in What changed. The
+   explanation of *why* (the office's reporting practice) comes from my analysis, not from the build. It is kept in
+   `methodology.yaml: reporting_change.known_causes` and shown only while the check flags that hub and hazard.
+   Applied to flooding, the hazard heavy rain can cross-check. Winter reports would need a snow-days cross-check; not
+   added.
+
+**Result (snapshot 20261121-47fb577e).** Flags: **Miami flooding only**. Reports ×10.2 (1.1 → 10.9 flood days a year
+between halves) while heavy-rain days rose 18% (6.0 → 7.1). Step 2015 (1.2 a year before, 14.2 after); #10 of 12
+before 2015. All default rankings are byte-identical to before.
+
+**Found while verifying D27 (same day):**
+- *Empty summaries.* My first prompt rule ("quote heavy-rain days when flooding is discussed") made the model ask for
+  another tool during the write step whenever a ranking had no heavy-rain data (status `requires_action`). Two flood
+  answers silently fell back to the one-line summary, and the evals still passed them. Fixes: flood rankings carry each
+  hub's heavy-rain days; the rule says quote them only when present; the cause is logged by name. The evals now
+  **fail** any answer whose summary fell back (`tests/test_evals.py`).
+- *Half-specified period.* After the D24 winter-season default, the follow-up "And for flooding instead?" made the
+  model send `{kind: year, start: 1996}` with no end, which the canonicalizer reads as one period: it answered for
+  1996 only. At the tool boundary a period now needs both start and end. The error triggers the existing correction
+  round (one extra call; seen live). The REST API keeps "start only = one period" for people. That eval turn now
+  checks the period.

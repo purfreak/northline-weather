@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = ROOT / "config"
 
 HAZARDS = ("winter", "hurricane", "flood", "heat")
-METRICS = HAZARDS + ("snow_days",)
+SECONDARY_METRICS = ("snow_days", "heavy_rain_days")   # stored and shown, never scored
+METRICS = HAZARDS + SECONDARY_METRICS
 
 STATE_FIPS = {"IL": "17", "MN": "27", "MO": "29", "OH": "39", "CO": "08", "TX": "48",
               "FL": "12", "TN": "47", "CA": "06", "WA": "53", "GA": "13"}

@@ -98,3 +98,25 @@ def test_zero_snow_evidence_applies_to_miami_only_and_is_labeled():
     la = next(x for x in c.get("/api/rankings?hazards=winter&kind=winter").json()["result"]["rows"] if x["hub"] == "los_angeles")
     assert la["hazards"]["winter"]["n_treated_as_zero"] == 0
     assert "No snowfall recorded" in c.get("/api/methodology").json()["zero_snow_evidence"]["miami"]["note"]
+
+
+def test_reporting_change_flags_on_the_real_snapshot():
+    """D27 on real data: only Miami's flooding is flagged; score unchanged, flag shown wherever the figure is."""
+    from fastapi.testclient import TestClient
+    from api.main import create_app
+    flags = Store().meta["reporting_change_flags"]
+    assert [(f["hub"], f["hazard"]) for f in flags] == [("miami", "flood")]
+    f = flags[0]
+    assert f["step_year"] == 2015 and (f["rank_before_step"], f["n_ranked_before_step"]) == (10, 12)
+    assert f["ratio"] > 3 and abs(f["control_change_pct"]) < 30 and f["known_cause"]
+    c = TestClient(create_app())
+    rows = {x["hub"]: x for x in c.get("/api/rankings?hazards=flood,hurricane&hubs=miami,houston").json()["result"]["rows"]}
+    assert rows["miami"]["hazards"]["flood"]["reporting_change"]["tag"] == "Reporting changed in 2015; see Methodology"
+    assert rows["miami"]["hazards"]["hurricane"]["reporting_change"] is None
+    assert rows["houston"]["hazards"]["flood"]["reporting_change"] is None
+    detail = c.get("/api/hubs/miami/detail?metric=flood").json()["result"]
+    assert detail["reporting_change"] and "heavy_rain_days" in detail["periods"][0]
+    assert detail["cross_checks"]["heavy_rain_days"]["in_score"] is False
+    why = c.get("/api/hubs/miami").json()["result"]
+    assert why["cross_checks"]["heavy_rain_days"]["mean_per_period"] is not None
+    assert next(d for d in why["drivers"] if d["hazard"] == "flood")["reporting_change"]

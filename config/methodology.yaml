@@ -1,6 +1,6 @@
 # Northline hub weather risk: methodology. Served verbatim at GET /api/methodology.
 # Any change to a threshold, definition or weight MUST bump `version` (it is stamped on every answer).
-version: "1.1.0"   # 1.1.0: zero-snow evidence rule (DECISIONS D25)
+version: "1.2.0"   # 1.1.0: zero-snow evidence rule (D25); 1.2.0: heavy-rain cross-check + reporting-change flags (D27)
 
 window:
   first_year: 1996          # Storm Events covers all event types from 1996
@@ -58,6 +58,33 @@ metrics:                      # sub-metrics that can be asked for directly; not 
     label: Snow days
     unit: snow days
     definition: A day with at least 1.0 in of new snow at the hub's weather station.
+  heavy_rain_days:
+    label: Heavy-rain days
+    unit: heavy-rain days
+    prcp_min_mm10: 508          # 50.8 mm = 2.0 in (GHCN PRCP is in tenths of mm)
+    definition: >-
+      A day with at least 2.0 in of rain at the hub's weather station. Not part of the score: an independent
+      cross-check on flood reports, because station rain gauges do not depend on how often floods get reported.
+
+reporting_change:
+  # Run on every build for each hub: flags a hazard whose reported counts jump while the independent station
+  # measure does not, i.e. a likely change in reporting rather than in weather (DECISIONS D27).
+  checks:
+    flood: heavy_rain_days
+  report_ratio_min: 3.0         # later half of the window vs earlier half
+  control_change_max: 0.30      # heavy-rain days changed by less than this (relative)
+  min_later_total: 10           # ignore jumps built on a handful of reports
+  definition: >-
+    For each hub, the default window is split into two equal halves. A hazard is flagged when its reported days in
+    the later half are more than 3 times those in the earlier half while heavy-rain days at the hub's station changed
+    by less than 30%. Flagged figures stay in the score as published; every answer and view that shows them carries
+    the flag. The year the reports stepped up is the split that best separates the two levels.
+  known_causes:               # explanations found by analysis; shown only while the check flags that hub and hazard
+    miami:flood: >-
+      The Miami NWS office began recording tidal (king-tide) coastal flooding and rain-driven street flooding in
+      2015: Coastal Flood reports went from 2 in 2007-2014 to 36 in 2015 alone (all in Aug-Nov, king-tide season),
+      and county Flood reports from 1 in 1996-2014 to about 10 a year since. Only 2 of 104 Flood reports since 2016
+      mention tides; the rest describe street flooding from rain.
 
 scoring:
   default_weights: {winter: 1, hurricane: 1, flood: 1, heat: 1}

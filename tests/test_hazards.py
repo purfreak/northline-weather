@@ -156,3 +156,17 @@ def test_no_recorded_season_means_no_evidence_rob_case_stays_insufficient(cfg):
     ms = compute_period_metrics(cfg, hub, obs, [], [], src("LAX"), [W2023, W2024, Y2025])
     assert apply_zero_snow_evidence(cfg, hub, obs, [], ms) is None
     assert all(not m.sufficient for m in ms if m.metric in ("snow_days", "winter"))
+
+
+def test_heavy_rain_days_count_two_inch_days_and_follow_coverage_rules(cfg):
+    hub = make_hub(stations=("S",))
+    obs = {"S": daily(dt.date(2025, 1, 1), dt.date(2025, 12, 31), prcp=0, tmax=250)}
+    obs["S"][dt.date(2025, 6, 1)]["prcp"] = 508      # exactly 2.0 in: counts
+    obs["S"][dt.date(2025, 6, 2)]["prcp"] = 507      # just under: does not
+    obs["S"][dt.date(2025, 9, 9)]["prcp"] = 1200
+    ms = compute_period_metrics(cfg, hub, obs, [], [], src("S"), [Y2025])
+    m = metric(ms, "heavy_rain_days", Y2025)
+    assert (m.value, m.sufficient) == (2, True) and [e["date"] for e in m.evidence] == ["2025-06-01", "2025-09-09"]
+    no_rain_readings = {"S": daily(dt.date(2025, 1, 1), dt.date(2025, 12, 31), tmax=250)}
+    m2 = metric(compute_period_metrics(cfg, hub, no_rain_readings, [], [], src("S"), [Y2025]), "heavy_rain_days", Y2025)
+    assert not m2.sufficient and m2.value is None                           # missing is never zero

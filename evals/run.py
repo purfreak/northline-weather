@@ -70,9 +70,15 @@ def check(expect: dict, out: dict) -> tuple[list[str], list[str]]:
     for s in expect.get("narrative_lacks", []):
         if s.lower() in text:
             fail.append(f"narrative contains {s!r}")
+    for rx in expect.get("narrative_has_re", []):
+        if not re.search(rx, out.get("narrative") or "", re.I):
+            fail.append(f"narrative does not match /{rx}/")
     for rx in expect.get("narrative_lacks_re", []):
         if re.search(rx, out.get("narrative") or "", re.I):
             fail.append(f"narrative matches /{rx}/")
+    if out.get("results") and any("written summary is unavailable" in n for n in out.get("notes", [])) \
+            and not expect.get("allow_fallback"):
+        fail.append("the model did not write the summary (deterministic fallback shown)")
     removed = len((out.get("grounding") or {}).get("removed", []))
     if removed > expect.get("max_removed", 0):
         warn.append(f"grounding removed {removed} sentence(s): {out['grounding']['removed']}")

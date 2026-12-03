@@ -21,9 +21,18 @@ def test_committed_snapshot_records_the_refresh_diff():
 
 def test_methodology_refresh_names_the_zero_snow_rule():
     ch = Store().changes()
-    latest = [c for c in ch if c["snapshot_id"] == Store().snapshot_id]
-    assert any(c["kind"] == "methodology" and "1.1.0" in c["detail"] for c in latest)
-    assert any(c["hub_id"] == "miami" and "treated as zero" in c["detail"] for c in latest)
+    refresh = [c for c in ch if c["kind"] == "methodology" and "to 1.1.0" in c["detail"]]
+    assert refresh, "the 1.1.0 refresh is kept in the history"
+    same = [c for c in ch if c["snapshot_id"] == refresh[0]["snapshot_id"]]
+    assert any(c["hub_id"] == "miami" and "treated as zero" in c["detail"] for c in same)
+
+
+def test_new_reporting_change_flag_is_listed_in_what_changed():
+    s = Store()
+    latest = [c for c in s.changes() if c["snapshot_id"] == s.snapshot_id]
+    flag = [c for c in latest if c["kind"] == "reporting_change"]
+    assert [(c["hub_id"], c["metric"]) for c in flag] == [("miami", "flood")]
+    assert "from 2015" in flag[0]["detail"] and flag[0]["payload"]["step_year"] == 2015
 
 
 def test_new_events_include_the_partial_current_year():

@@ -13,7 +13,7 @@ that reopens the same result without any AI call.
   grounding check removes any sentence quoting a number that is not in the tool results. Without a key, everything
   except free-text chat still works.
 - Design and rationale: [PLAN.md](PLAN.md) (architecture, methodology, milestones) and [DECISIONS.md](DECISIONS.md)
-  (every judgment call, D1–D26).
+  (every judgment call, D1–D27).
 
 ## Quick start
 
@@ -89,7 +89,7 @@ All `/api` routes need the access code (header `x-access-code`, or the cookie se
 | `GET /api/methodology` | Methodology document, hub/station/zone mapping, sources |
 | `GET /api/rankings?hazards=&weights=winter:2&region=&hubs=&kind=&start=&end=` | Ranking with per-hazard scores and comparisons |
 | `GET /api/hubs`, `GET /api/hubs/{id}` | Hub list; why a hub ranks where it does |
-| `GET /api/hubs/{id}/detail?metric=snow_days&kind=year&start=2025&end=2025` | Per-period values with every counted day |
+| `GET /api/hubs/{id}/detail?metric=snow_days&kind=year&start=2025&end=2025` | Per-period values with every counted day (`metric` also `heavy_rain_days`; flood detail shows heavy-rain days alongside) |
 | `GET /api/damage` | Reported property damage (shown separately, never in the score) |
 | `GET /api/query?q=<link>&snap=<id>` | Reopen a shared link deterministically (no LLM) |
 | `GET /api/changes` | What changed between snapshots |

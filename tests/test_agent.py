@@ -167,3 +167,16 @@ def test_two_step_refusals_need_no_second_step():
     llm = FakeLLM([[("scope_note", {"reason": "forecast"})]])
     r = client_with(llm).post("/api/chat", json={"message": "Snow next week?", "two_step": True}).json()
     assert r["status"] == "declined" and r["narrative"] and "narrative_pending" not in r
+
+
+def test_flagged_figures_are_always_mentioned_even_if_the_model_omits_it():
+    """D27: a Miami vs Houston flood answer must say Miami's reporting changed, whatever the model writes."""
+    q = ("rank_hubs", {"hazards": ["flood", "hurricane"], "hubs": ["miami", "houston"]})
+    r = ask(client_with(FakeLLM([[q]], narrative="Miami ranks ahead of Houston.")), "Miami vs Houston floods")
+    assert "reporting of Miami's flood events changed in 2015" in r["narrative"]
+    assert r["grounding"]["removed"] == []                        # the added sentence is grounded by construction
+    ok = "Miami ranks ahead of Houston, but reporting of Miami's floods changed in 2015."
+    r2 = ask(client_with(FakeLLM([[q]], narrative=ok)), "Miami vs Houston floods")
+    assert r2["narrative"] == ok                                  # no duplicate when the model already said it
+    r3 = ask(client_with(FakeLLM([[("rank_hubs", {"hazards": ["heat"]})]], narrative="Dallas leads.")), "heat")
+    assert "reporting" not in r3["narrative"]                     # unflagged figures get no note

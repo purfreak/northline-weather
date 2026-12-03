@@ -40,6 +40,23 @@ def _ratio(a: float, b: float) -> float | None:
 
 
 # ---------------------------------------------------------------------------------------------- summaries
+def reporting_flag(src, hub_id: str, hazard: str) -> dict | None:
+    """The reporting-change flag (D27) for this hub and hazard, as shown wherever the figure appears."""
+    for f in (getattr(src, "meta", None) or {}).get("reporting_change_flags", []):
+        if f["hub"] == hub_id and f["hazard"] == hazard:
+            return {k: f[k] for k in ("hub", "name", "hazard", "tag", "detail", "step_year", "before_step", "after_step", "rank_before_step",
+                                      "n_ranked_before_step", "control_early", "control_late", "known_cause")}
+    return None
+
+
+def cross_check(src, cfg: Config, hub_id: str, pr) -> dict:
+    """Heavy-rain days next to flood days: independent of reporting, never scored (D27)."""
+    s = summarize(src, cfg, hub_id, "heavy_rain_days", pr)
+    m = cfg.methodology["metrics"]["heavy_rain_days"]
+    return {"label": m["label"], "unit": m["unit"], "mean_per_period": s["mean"], "total": s["total"],
+            "n_valid": s["n_valid"], "n_total": s["n_total"], "in_score": False}
+
+
 def summarize(src: MetricSource, cfg: Config, hub_id: str, metric: str, pr: PeriodRange) -> dict:
     rows = src.periods(hub_id, metric, pr.kind, pr.start, pr.end)
     valid = [r for r in rows if r.sufficient]
@@ -122,6 +139,7 @@ def rank(src: MetricSource, cfg: Config, q: Query) -> dict:
                 "rank_of_all": s["rank_of_all"], "vs_next": s["vs_next"], "vs_median": s["vs_median"],
                 "insufficient_periods": s["insufficient_periods"],
                 "n_treated_as_zero": s["n_treated_as_zero"], "treated_as_zero_note": s["treated_as_zero_note"],
+                "reporting_change": reporting_flag(src, h, hz),
             }
         rows.append({
             "rank": i + 1, "rank_of_all": order_all.index(h) + 1, "hub": h, "name": names[h],
@@ -129,6 +147,7 @@ def rank(src: MetricSource, cfg: Config, q: Query) -> dict:
             "vs_next": {"hub": nxt, "name": names[nxt], "score": rnd(comp[nxt]), "ratio": _ratio(comp[h], comp[nxt]),
                         "diff": rnd(comp[h] - comp[nxt])} if nxt else None,
             "vs_median": {"median": rnd(med_comp), "ratio": _ratio(comp[h], med_comp), "diff": rnd(comp[h] - med_comp)},
+            **({"cross_checks": {"heavy_rain_days": cross_check(src, cfg, h, pr)}} if "flood" in q.hazards else {}),
         })
 
     not_ranked = []
@@ -183,6 +202,7 @@ def explain(src: MetricSource, cfg: Config, q: Query) -> dict:
                        "worst_periods": [{"period": Period(pr.kind, p.start_year).label, "value": p.value,
                                           "unit": cfg.hazard(top_hz)["unit"]} for p in worst]},
         "rank_without": without, "baselines": r["baselines"], "weights": r["weights"],
+        "cross_checks": {"heavy_rain_days": cross_check(src, cfg, q.hub, pr)} if "flood" in q.hazards else {},
     }
 
 
@@ -210,6 +230,15 @@ def hub_detail(src: MetricSource, cfg: Config, q: Query) -> dict:
            "period": {"kind": pr.kind, "start": pr.start, "end": pr.end, "label": pr.label()},
            "periods": rows, "summary": {k: s[k] for k in ("mean", "total", "n_valid", "n_total", "sufficient", "n_treated_as_zero",
                                                     "treated_as_zero_note")}}
+    if q.metric in cfg.methodology["hazards"]:
+        out["reporting_change"] = reporting_flag(src, q.hub, q.metric)
+    if q.metric == "flood":
+        # heavy-rain days per period next to flood days (D27)
+        rain = {p.start_year: p.value if p.sufficient else None
+                for p in src.periods(q.hub, "heavy_rain_days", pr.kind, pr.start, pr.end)}
+        for row, p in zip(rows, src.periods(q.hub, q.metric, pr.kind, pr.start, pr.end)):
+            row["heavy_rain_days"] = rain.get(p.start_year)
+        out["cross_checks"] = {"heavy_rain_days": cross_check(src, cfg, q.hub, pr)}
     if pr.n_periods == 1 and rows and rows[0]["sufficient"]:
         out["value"] = rows[0]["value"]
         out["days"] = src.evidence(q.hub, q.metric, Period(pr.kind, pr.start).key)

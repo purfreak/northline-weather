@@ -80,6 +80,11 @@ def to_query(name: str, args: dict, cfg: Config, window: dict) -> Query:
     if name not in VIEW_OF:
         raise QueryError(f"unknown tool {name}")
     raw = dict(args or {})
+    p = raw.get("period") or {}
+    if isinstance(p, dict) and ("start" in p) != ("end" in p):
+        # live eval 2026-12-03: the model sent {kind, start} without end, which means ONE period to the REST API
+        # (1996 instead of 1996-2025). From the model we require both; the error triggers the correction round.
+        raise QueryError("give both period start and end (for a single year or winter, start = end)")
     raw["view"] = VIEW_OF[name]
     return canonicalize(raw, cfg, window)
 

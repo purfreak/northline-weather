@@ -8,7 +8,8 @@
 #   first_hub         top row of a ranking
 #   notes_match       regex that some note must match            changes_include  text one query change must contain
 #   narrative_has     list of strings (case-insensitive)         narrative_lacks  list of strings
-#   narrative_lacks_re  list of regexes (case-insensitive) that must not match the narrative
+#   narrative_has_re / narrative_lacks_re  regexes (case-insensitive) that must / must not match
+#   (old line:) narrative_lacks_re  list of regexes (case-insensitive) that must not match the narrative
 #   max_removed       max sentences removed by the grounding check (default 0: a removal is a soft failure)
 # `repeat: N` runs the case N times in fresh sessions and also checks that the results are identical.
 
@@ -18,12 +19,14 @@
       expect: {status: ok, view: ranking, hazards: [winter], region: midwest, period: {kind: winter}, first_hub: minneapolis,
                narrative_has: [Minneapolis]}
     - ask: And for flooding instead?
-      expect: {status: ok, view: ranking, hazards: [flood], region: midwest, changes_include: Flooding}
+      expect: {status: ok, view: ranking, hazards: [flood], region: midwest, changes_include: Flooding,
+               period: {kind: year, start: 1996, end: 2025}}
 
 - id: q2_miami_vs_houston
   turns:
     - ask: Miami against Houston for hurricanes and flooding.
-      expect: {status: ok, hazards: [hurricane, flood], hubs: [miami, houston], narrative_has: [Miami, Houston]}
+      expect: {status: ok, hazards: [hurricane, flood], hubs: [miami, houston], narrative_has: [Miami, Houston],
+               narrative_has_re: ["report\\w*\\b[^.]{0,60}?\\bchang"]}   # D27: Miami's flood reporting changed in 2015
 
 - id: q3_denver_snow_last_year
   turns:

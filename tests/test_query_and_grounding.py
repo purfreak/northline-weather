@@ -79,3 +79,18 @@ def test_winter_only_question_defaults_to_winter_seasons(cfg, window):
     assert canonicalize({"hazards": ["winter"], "period": {"kind": "year"}}, cfg, window).period.kind == "year"
     assert canonicalize({"hazards": ["winter", "heat"]}, cfg, window).period.kind == "year"
     assert canonicalize({}, cfg, window).period.kind == "year"
+
+
+
+def test_model_period_with_only_start_or_end_is_rejected_not_guessed(cfg, window):
+    """Live eval 2026-12-03: the model's {kind: year, start: 1996} became the single year 1996 instead of the window.
+    At the tool boundary both are required (the REST API keeps start-only = one period for people)."""
+    import pytest
+    from agent.tools import to_query
+    from core.query import QueryError
+    for p in ({"kind": "year", "start": 1996}, {"kind": "year", "end": 2025}):
+        with pytest.raises(QueryError, match="both period start and end"):
+            to_query("rank_hubs", {"hazards": ["flood"], "period": p}, cfg, window)
+    one = to_query("rank_hubs", {"hazards": ["flood"], "period": {"kind": "year", "start": 2020, "end": 2020}}, cfg, window)
+    assert (one.period.start, one.period.end) == (2020, 2020)
+    assert to_query("rank_hubs", {"hazards": ["flood"], "period": {"kind": "year"}}, cfg, window).period.end == window["years"][1]

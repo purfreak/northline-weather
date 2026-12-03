@@ -13,12 +13,13 @@ from pathlib import Path
 from core.config import ROOT, Config, Hub
 from core.geo import KM_PER_MILE, closest_approach  # noqa: F401  (KM_PER_MILE re-exported for scripts)
 from core.hazards import HubEvent, SourceCoverage, TropicalPass, apply_zero_snow_evidence, compute_period_metrics
+from core import reporting
 from core.periods import Period, last_complete
 from ingest import fetch
 from ingest.parse import parse_ghcn, parse_hurdat, parse_storm_events
 
 log = logging.getLogger("ingest")
-BUILD_CODE = ("core/hazards.py", "core/geo.py", "core/periods.py", "ingest/parse.py", "ingest/build.py")
+BUILD_CODE = ("core/hazards.py", "core/reporting.py", "core/geo.py", "core/periods.py", "ingest/parse.py", "ingest/build.py")
 
 SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -158,6 +159,10 @@ def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool, n
 
     last_year = min(last_complete("year", primary_last), last_complete("year", se_through), last_complete("year", hurdat_through))
     last_winter = min(last_complete("winter", primary_last), last_complete("winter", se_through))
+    flags = reporting.detect(cfg, metrics, first_year, last_year)
+    for f in flags:
+        log.warning("REPORTING CHANGE flagged: %s %s x%s reports, heavy-rain change %s%%", f["hub"], f["hazard"],
+                    f["ratio"], f["control_change_pct"])
     # the id changes if the config, any input file, the cutoff OR the code that computes the numbers changes,
     # so a committee link can always tell whether it is looking at the same figures
     code = hashlib.sha256(b"".join((ROOT / f).read_bytes() for f in BUILD_CODE)).hexdigest()[:16]
@@ -174,6 +179,7 @@ def build(cfg: Config, *, raw: Path, out: Path, as_of: dt.date, offline: bool, n
         "inputs": inputs,
         "code_fingerprint": code,
         "zero_snow_evidence": zero_snow,
+        "reporting_change_flags": flags,
         "note": note,
     }
 

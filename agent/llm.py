@@ -107,7 +107,9 @@ class GeminiLLM:
         self.last_usage = _usage(it)
         text = getattr(it, "output_text", None) or ""
         if not text.strip():
-            raise LLMError("bad_response", "empty narrative")
+            # e.g. status requires_action: the model asked for another tool instead of writing (seen 2026-12-03)
+            raise LLMError("bad_response", f"empty narrative (status {getattr(it, 'status', '?')}, "
+                                           f"steps {[(getattr(s, 'type', '?'), getattr(s, 'name', None), dict(getattr(s, 'arguments', None) or {})) for s in (getattr(it, 'steps', None) or []) if getattr(s, 'type', '') != 'thought']})")
         return text.strip()
 
 

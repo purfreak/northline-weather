@@ -87,6 +87,7 @@ def compute_period_metrics(cfg: Config, hub: Hub, obs: StationObs, events: Itera
     min_cov = float(meth["coverage"]["min_period_coverage"])
     snow_min = int(meth["hazards"]["winter"]["snow_min_mm"])
     tmax_min = int(meth["hazards"]["heat"]["tmax_min_c10"])
+    rain_min = int(meth["metrics"]["heavy_rain_days"]["prcp_min_mm10"])
     winter_types = set(meth["hazards"]["winter"]["storm_event_types"])
     flood_county = set(meth["hazards"]["flood"]["county_event_types"])
     flood_zone = set(meth["hazards"]["flood"]["zone_event_types"])
@@ -121,6 +122,9 @@ def compute_period_metrics(cfg: Config, hub: Hub, obs: StationObs, events: Itera
         out.append(snow)
         out.append(station_metric("heat", "tmax", "temperature", tmax_min,
                                   lambda v: {"tmax_f": round(v / 10 * 9 / 5 + 32)}))
+        # secondary, never scored: independent cross-check on flood reports (D27)
+        out.append(station_metric("heavy_rain_days", "prcp", "rainfall", rain_min,
+                                  lambda v: {"rain_in": round(v / 254, 2)}))
 
         # Winter = snow days (station) UNION winter-storm report days (zone). Requires sufficient snow data.
         if not snow.sufficient and snow.reason and snow.reason.startswith("period not complete"):

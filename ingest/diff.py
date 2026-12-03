@@ -67,6 +67,15 @@ def compute_changes(old: Store, new: Store) -> list[dict]:
         else:
             add("coverage", f"{names[hub]}: no longer meets the zero-snow evidence rule; winters without snowfall data "
                             "are insufficient again.", hub, "winter")
+    # reporting-change flags (D27): new flags and cleared flags are both news
+    key = lambda f: (f["hub"], f["hazard"])
+    old_f = {key(f): f for f in old.meta.get("reporting_change_flags") or []}
+    new_f = {key(f): f for f in new.meta.get("reporting_change_flags") or []}
+    for k in sorted(set(new_f) - set(old_f)):
+        add("reporting_change", "New reporting-change flag. " + new_f[k]["detail"], k[0], k[1], new_f[k])
+    for k in sorted(set(old_f) - set(new_f)):
+        add("reporting_change", f"{names[k[0]]}: the reporting-change flag on {labels[k[1]].lower()} no longer applies.",
+            k[0], k[1])
     ro, rn = _rankings(old, cfg), _rankings(new, cfg)
     for view in rn:
         o, n = ro[view]["rows"], rn[view]["rows"]

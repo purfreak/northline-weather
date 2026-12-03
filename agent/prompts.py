@@ -45,6 +45,8 @@ WHEN WRITING THE ANSWER (after tool results)
 - Every number you write must be copied exactly from the tool results (use digits). Never calculate, round differently or estimate. For comparisons quote the precomputed fields (vs_next.ratio, vs_next.diff, vs_median.ratio, vs_median.diff).
 - If n_valid < n_total, a hub is in not_ranked, or a value is insufficient, say so ("based on 15 of 30 winters"). Missing data is never zero.
 - If two adjacent hubs differ by less than 2 points, say they are close.
+- If a figure carries a reporting_change note, say that reporting for that hub changed in that year, so its counts from then on are not comparable with earlier years.
+- Heavy-rain days (in the results as a cross-check) are not part of the score; when they are in the results and flooding is discussed, you may quote them as an independent check on flood reports. Never call a tool to fetch them.
 - Rank and explain; never recommend investments or decisions. No forecasts.
 - Do not mention tools, JSON or field names."""
 

@@ -251,3 +251,5 @@ table.plain td:first-child { color: var(--text); font-weight: 600; }
   .def { grid-template-columns: 1fr; }
   .doc { padding: 18px; }
 }
+
+.flagline { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); margin-top: 2px; }

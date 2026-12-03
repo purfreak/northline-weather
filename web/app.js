@@ -267,9 +267,12 @@ function renderRanking(env, compact = false) {
     const cov = lowCov.length || zero.length ? h("span", { class: "cov" }, [
       ...lowCov.map((id) => `${hzLabel(id)}: ${row.hazards[id].n_valid} of ${row.hazards[id].n_total} ${r.period.kind === "winter" ? "winters" : "years"} with data`),
       ...zero.map((id) => `${hzLabel(id)}: ${row.hazards[id].treated_as_zero_note}`)].join(" · ")) : null;
+    const flagged = hz.filter((id) => row.hazards[id].reporting_change);
+    const flag = flagged.length ? flagged.map((id) => { const f = row.hazards[id].reporting_change;
+      const t = h("span", { class: "tag warn" }, `${hzLabel(id)}: ${f.tag}`); tip(t, f.detail); return t; }) : null;
     return h("tr", { class: "row-link", title: `Why is ${row.name} here?`, onclick: () => openExplain(row.hub, env.query) },
       h("td", { class: "pos num" }, row.rank),
-      h("td", { class: "hub" }, row.name, close, cov),
+      h("td", { class: "hub" }, row.name, close, flag, cov),
       h("td", { class: "barcell" }, h("div", { class: "bar-wrap" }, h("div", { class: "bar-track" }, h("div", { class: "bar" }, segs)), h("span", { class: "score num" }, d1(row.score)))),
       hz.map((id) => h("td", { class: "r num hzcol" }, d1(row.hazards[id].mean_per_period))));
   });
@@ -312,7 +315,10 @@ function renderExplain(env, compact = false) {
       h("div", { class: "track" }, h("div", { class: "fill", style: `width:${(100 * d.contribution) / max}%;background:${HZ_COLOR[id]}` })),
       h("div", { class: "desc num" }, `${d1(d.mean_per_period)} ${d.unit} ${unitP} · rank ${d.rank_of_all} of 12 · ${d.share_pct}% of the score${lead}` +
         (d.n_valid < d.n_total ? ` · data for ${d.n_valid} of ${d.n_total} periods` : "") +
-        (d.n_treated_as_zero ? ` · ${d.treated_as_zero_note}` : "")));
+        (d.n_treated_as_zero ? ` · ${d.treated_as_zero_note}` : "") +
+        (id === "flood" && r.cross_checks && r.cross_checks.heavy_rain_days
+          ? ` · heavy-rain days ${d1(r.cross_checks.heavy_rain_days.mean_per_period)} ${unitP} (cross-check, not scored)` : "")),
+      d.reporting_change ? h("div", { class: "flagline" }, h("span", { class: "tag warn" }, d.reporting_change.tag), " ", d.reporting_change.detail) : null);
   }));
   const without = Object.keys(r.rank_without).length ? h("div", { class: "section" }, h("h3", {}, "Rank without each hazard"),
     h("dl", { class: "facts num" }, ordered(Object.keys(r.rank_without)).flatMap((id) => [h("dt", {}, `Without ${r.rank_without[id].label.toLowerCase()}`), h("dd", {}, r.rank_without[id].rank_of_all ? `#${r.rank_without[id].rank_of_all} of 12` : "not ranked")]))) : null;
@@ -345,13 +351,17 @@ function renderDetail(env, compact = false) {
   const rows = r.periods.map((p) => h("tr", {}, h("td", { class: "num" }, p.period),
     h("td", { class: "r num" }, !p.sufficient ? h("span", { class: "tag warn", title: p.reason || "" }, "insufficient")
       : p.treated_as_zero ? h("span", { class: "tag", title: p.reason }, "0 (treated as zero)") : p.value),
+    "heavy_rain_days" in p ? h("td", { class: "r num" }, p.heavy_rain_days == null ? "–" : p.heavy_rain_days) : null,
     h("td", {}, p.station || ""), h("td", { class: "r num" }, p.coverage_pct != null && p.station ? `${p.coverage_pct}%` : "")));
   return h("div", {}, head, compact ? null : chipsFor(env),
     h("div", { class: "big" }, h("span", { class: "n num" }, one(r.summary.mean)), h("span", { class: "u" }, `${r.unit} ${perLabel(r.period)} on average (` + (r.summary.n_treated_as_zero
         ? `${r.summary.n_valid - r.summary.n_treated_as_zero} of ${r.summary.n_total} recorded, ${r.summary.n_treated_as_zero} treated as zero)`
         : `${r.summary.n_valid} of ${r.summary.n_total} with data)`))),
     r.summary.treated_as_zero_note ? h("div", { class: "callout" }, r.summary.treated_as_zero_note + ". See Methodology.") : null,
-    h("table", { class: "rank" }, h("thead", {}, h("tr", {}, h("th", {}, "Period"), h("th", { class: "r" }, r.unit), h("th", {}, "Station"), h("th", { class: "r" }, "Days with data"))), h("tbody", {}, rows)));
+    r.reporting_change ? h("div", { class: "callout warn" }, h("strong", {}, r.reporting_change.tag + ". "), r.reporting_change.detail) : null,
+    r.cross_checks && r.cross_checks.heavy_rain_days ? h("div", { class: "meta-line", style: "margin:10px 0 12px" },
+      `Cross-check (not scored): ${d1(r.cross_checks.heavy_rain_days.mean_per_period)} heavy-rain days (2 in or more) ${perLabel(r.period)} at the station, ${r.cross_checks.heavy_rain_days.n_valid} of ${r.cross_checks.heavy_rain_days.n_total} with data.`) : null,
+    h("table", { class: "rank" }, h("thead", {}, h("tr", {}, h("th", {}, "Period"), h("th", { class: "r" }, r.unit), r.metric === "flood" ? h("th", { class: "r" }, "Heavy-rain days") : null, h("th", {}, "Station"), h("th", { class: "r" }, "Days with data"))), h("tbody", {}, rows)));
 }
 
 /* ---- damage */
@@ -378,6 +388,7 @@ async function renderMethod() {
     h("div", { class: "k" }, h("i", { style: `background:${HZ_COLOR[id]}` }), meth.hazards[id].label),
     h("div", { class: "v" }, meth.hazards[id].definition)));
   defs.push(h("div", { class: "def" }, h("div", { class: "k" }, "Snow days"), h("div", { class: "v" }, meth.metrics.snow_days.definition)));
+  defs.push(h("div", { class: "def" }, h("div", { class: "k" }, "Heavy-rain days"), h("div", { class: "v" }, meth.metrics.heavy_rain_days.definition)));
   const hubs = h("table", { class: "plain" }, h("thead", {}, h("tr", {}, h("th", {}, "Hub"), h("th", {}, "Weather stations (in order of use)"), h("th", {}, "Forecast zones"), h("th", {}, "County (floods)"))),
     h("tbody", {}, m.hubs.map((x) => h("tr", {}, h("td", {}, x.name),
       h("td", {}, x.stations.map((s) => `${s.name} (${s.id})`).join(" → ")),
@@ -399,6 +410,12 @@ async function renderMethod() {
     Object.keys(m.zero_snow_evidence).length ? h("div", { class: "callout" },
       h("strong", {}, "Treated as zero: "),
       Object.values(m.zero_snow_evidence).map((z) => `${z.name}: ${z.note}. ${z.snowfall_readings.toLocaleString("en-US")} snowfall readings, all zero; ${z.seasons_fully_recorded} of ${z.seasons_in_window} winters fully recorded; no winter reports.`).join(" ")) : null,
+    h("h3", {}, "Reporting changes"),
+    h("p", {}, m.reporting_change.definition),
+    ...(m.reporting_change.flags.length ? m.reporting_change.flags.map((f) => h("div", { class: "callout warn" },
+        h("strong", {}, `${f.name}, ${hzLabel(f.hazard).toLowerCase()}: ${f.tag.replace("; see Methodology", "")}. `), f.detail,
+        f.known_cause ? h("p", { style: "margin:8px 0 0" }, "Why: " + f.known_cause.replace(/\s+/g, " ")) : null))
+      : [h("p", {}, "No hub is flagged in this snapshot.")]),
     h("h3", {}, "Hubs, stations and areas"), hubs,
     h("h3", {}, "Sources"),
     h("ul", {}, Object.values(m.sources).map((s) => h("li", {}, s))),
@@ -409,7 +426,7 @@ async function renderMethod() {
       h("li", {}, "Reported damage covers all property owners, is not inflation-adjusted, and many reports have no estimate.")));
 }
 
-const CHANGE_GROUPS = [["window", "Time window"], ["methodology", "Methodology"], ["coverage", "Data coverage (read first: a hub entering or leaving a ranking moves the others)"],
+const CHANGE_GROUPS = [["window", "Time window"], ["methodology", "Methodology"], ["reporting_change", "Reporting-change flags"], ["coverage", "Data coverage (read first: a hub entering or leaving a ranking moves the others)"],
   ["rank_move", "Rank moves"], ["metric_change", "Averages that moved 5% or more"], ["new_events", "New events since the last refresh"]];
 async function renderChanges() {
   const c = await api("/api/changes");

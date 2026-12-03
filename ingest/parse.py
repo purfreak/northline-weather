@@ -13,7 +13,7 @@ from pathlib import Path
 
 from core.geo import Fix
 
-ELEMENTS = {"SNOW": "snow", "TMAX": "tmax"}
+ELEMENTS = {"SNOW": "snow", "TMAX": "tmax", "PRCP": "prcp"}
 
 
 def parse_ghcn(path: Path, fmt: str, first: dt.date, last: dt.date) -> tuple[dict[dt.date, dict[str, int]], dt.date | None]:

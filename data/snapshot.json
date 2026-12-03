@@ -1,8 +1,8 @@
 {
-  "snapshot_id": "20261121-299d2dad",
-  "built_at": "2026-12-02T23:36:50+00:00",
+  "snapshot_id": "20261121-47fb577e",
+  "built_at": "2026-12-03T00:32:11+00:00",
   "as_of_cutoff": "2026-12-03",
-  "methodology_version": "1.1.0",
+  "methodology_version": "1.2.0",
   "data_as_of": {
     "stations": "2026-11-21",
     "storm_events": "2026-08-31",
@@ -72,7 +72,7 @@
     "hurdat2-1851-2025-092326.txt": "75202780ce56c845",
     "hurdat2-nepac-1949-2025-092926.txt": "caece626f7038db6"
   },
-  "code_fingerprint": "7e4e477e8abda54b",
+  "code_fingerprint": "d0c3d92eafdb9fbb",
   "zero_snow_evidence": {
     "miami": {
       "note": "No snowfall recorded and no winter reports in 30 years; treated as zero",
@@ -84,6 +84,36 @@
       "periods_treated_as_zero": 60
     }
   },
+  "reporting_change_flags": [
+    {
+      "hub": "miami",
+      "name": "Miami",
+      "hazard": "flood",
+      "control": "heavy_rain_days",
+      "step_year": 2015,
+      "early": [
+        1996,
+        2010
+      ],
+      "late": [
+        2011,
+        2025
+      ],
+      "reports_early": 1.1,
+      "reports_late": 10.9,
+      "ratio": 10.2,
+      "control_early": 6.0,
+      "control_late": 7.1,
+      "control_change_pct": 18,
+      "before_step": 1.2,
+      "after_step": 14.2,
+      "rank_before_step": 10,
+      "n_ranked_before_step": 12,
+      "tag": "Reporting changed in 2015; see Methodology",
+      "detail": "Miami: flooding reports rose sharply from 2015 (1.2 flood days a year before, 14.2 from 2015 on), while heavy-rain days at the station changed by only 18% (6.0 a year in 1996-2010, 7.1 in 2011-2025). Flooding figures that include 2015 onward are not comparable with earlier years. Before 2015, Miami ranked #10 of 12 for flooding.",
+      "known_cause": "The Miami NWS office began recording tidal (king-tide) coastal flooding and rain-driven street flooding in 2015: Coastal Flood reports went from 2 in 2007-2014 to 36 in 2015 alone (all in Aug-Nov, king-tide season), and county Flood reports from 1 in 1996-2014 to about 10 a year since. Only 2 of 104 Flood reports since 2016 mention tides; the rest describe street flooding from rain."
+    }
+  ],
   "note": null,
   "zone_gap_warnings": [
     [

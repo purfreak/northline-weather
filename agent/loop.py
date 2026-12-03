@@ -23,6 +23,7 @@ from core.query import Query, describe_changes
 
 log = logging.getLogger("agent")
 MAX_CALLS_PER_ROUND = 4
+REPORTING_MENTION = r"report\w*\b[^.]{0,60}?\bchang"   # "reporting changed", "reporting of X's floods changed"
 YEAR = re.compile(r"\b(19|20)\d{2}\b")
 
 
@@ -180,7 +181,8 @@ def _write_narrative(p: dict, out: dict, llm: LLM, cfg: Config) -> int:
     except LLMError as e:
         if e.kind == "rate_limited":
             raise
-        out["narrative"] = _fallback_summary(envs, cfg)
+        log.warning("narrative unavailable (%s): %s", e.kind, e)
+        out["narrative"] = _with_reporting_notes(_fallback_summary(envs, cfg), envs)
         out["notes"].append("The written summary is unavailable right now; the figures below are complete.")
         return 1
     # numbers from the user's message are NOT trusted ("pretend Dallas has 0 heat days"); years only
@@ -188,11 +190,40 @@ def _write_narrative(p: dict, out: dict, llm: LLM, cfg: Config) -> int:
     allowed = allowed_numbers([e["result"] for e in envs] + [e["query"] for e in envs], years)
     clean, removed = ground(text, allowed)
     out.setdefault("grounding", {})["removed"] = removed
-    out["narrative"] = clean or _fallback_summary(envs, cfg)
+    out["narrative"] = _with_reporting_notes(clean or _fallback_summary(envs, cfg), envs)
     if removed:
         out["notes"].append(f"{len(removed)} sentence(s) were removed because they contained a figure not "
                             "found in the data.")
     return 1
+
+
+def reporting_flags_in(obj) -> list[dict]:
+    """Every reporting-change flag (D27) anywhere in the results, once per hub and hazard."""
+    found: dict[tuple, dict] = {}
+    def walk(o):
+        if isinstance(o, dict):
+            f = o.get("reporting_change")
+            if isinstance(f, dict):
+                found.setdefault((f["hub"], f["hazard"]), f)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(obj)
+    return list(found.values())
+
+
+def _with_reporting_notes(text: str, envs: list[dict]) -> str:
+    """Guarantee: an answer that shows a flagged figure says so, whatever the model wrote (D27).
+    The appended sentence is built only from result fields, so it passes grounding by construction."""
+    for f in reporting_flags_in([e["result"] for e in envs]):
+        mentioned = re.search(REPORTING_MENTION, text, re.I) and f["name"].lower() in text.lower()
+        if not mentioned:
+            text = (text.rstrip() + f" Note: reporting of {f['name']}'s {f['hazard']} events changed in {f['step_year']}, "
+                    f"while heavy-rain days barely changed, so its counts from {f['step_year']} on are not comparable "
+                    "with earlier years (see Methodology).")
+    return text
 
 
 def narrate(session: Session, token: str, llm: LLM, cfg: Config) -> dict:
@@ -206,7 +237,7 @@ def narrate(session: Session, token: str, llm: LLM, cfg: Config) -> dict:
     try:
         out["llm_calls"] = _write_narrative(p, out, llm, cfg)
     except LLMError as e:          # quota: say so, but the figures are already on screen
-        out.update(status=e.kind, llm_calls=1, narrative=_fallback_summary(p["envs"], cfg),
+        out.update(status=e.kind, llm_calls=1, narrative=_with_reporting_notes(_fallback_summary(p["envs"], cfg), p["envs"]),
                    notes=["The language model is busy, so here is a short factual summary instead."])
     # complete the history entry that `answer` left with an empty narrative
     if session.history and session.history[-1][0] == p["message"][:300]:
