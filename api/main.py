@@ -5,11 +5,13 @@ Run: uvicorn api.main:app --reload
 """
 from __future__ import annotations
 
+import hashlib
+
 from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -46,6 +48,14 @@ def params_to_raw(view: str, hazards: str | None = None, weights: str | None = N
 
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+
+
+def _versioned_index(web: Path) -> str:
+    html = (web / "index.html").read_text(encoding="utf-8")
+    for name in ("app.js", "styles.css", "favicon.svg"):
+        v = hashlib.sha256((web / name).read_bytes()).hexdigest()[:10]
+        html = html.replace(f'"/static/{name}"', f'"/static/{name}?v={v}"')
+    return html
 
 
 def create_app(settings: Settings | None = None, store: Store | None = None, llm=None) -> FastAPI:
@@ -195,10 +205,13 @@ def create_app(settings: Settings | None = None, store: Store | None = None, llm
 
     if WEB.exists():
         app.mount("/static", StaticFiles(directory=WEB), name="static")
+        page = _versioned_index(Path(WEB))
 
         @app.get("/", include_in_schema=False)
         def index():
-            return FileResponse(Path(WEB) / "index.html")
+            # Asset links carry a content hash, so a deploy can never be served stale JS/CSS by Cloudflare's edge or
+            # a browser cache (found on deploy: the edge kept the old app.js for 4 hours). The page itself: no-cache.
+            return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
     return app
 

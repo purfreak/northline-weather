@@ -16,7 +16,7 @@ that reopens the same result without any AI call.
   (every judgment call, D1–D29).
 
 **Status (2026-12-03, feature freeze):** live at **https://northline.dmitriyp.ru** (access code required).
-Methodology 1.2.0, snapshot `20261121-47fb577e`. 115 unit tests pass; the live eval set passes 18 of 18 on the web
+Methodology 1.2.0, snapshot `20261121-47fb577e`. 116 unit tests pass; the live eval set passes 18 of 18 on the web
 UI's figures-first path.
 
 ## Quick start
@@ -52,6 +52,8 @@ docker compose ps                                           # expect: northline-
   refresh is: rebuild the snapshot, rsync, `up -d --build`.
 - The app sets its own security headers (CSP, HSTS when `COOKIE_SECURE=true`, nosniff, no framing), so they hold
   behind any proxy.
+- The page links its JS and CSS by content hash and is itself sent with `no-cache`, so a deploy is never hidden behind
+  Cloudflare's edge cache or a browser cache.
 - Rate limits use the real client IP from Cloudflare's `CF-Connecting-IP` header (compose default), never the
   caller-controlled `X-Forwarded-For`.
 

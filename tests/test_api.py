@@ -189,3 +189,17 @@ def test_access_code_with_surrounding_spaces_is_accepted():
     assert c.get("/api/meta").status_code == 200                        # the cookie holds the trimmed code
     assert c.get("/api/meta", headers={"x-access-code": " ridge-test "}).status_code == 200
     assert c.post("/api/login", json={"code": "ridge test"}).status_code == 401   # inner spaces still matter
+
+
+
+def test_page_links_assets_by_content_hash_and_is_not_cached(client):
+    """Deploy finding: Cloudflare's edge served the previous app.js for hours. Versioned links make that impossible."""
+    import hashlib, re
+    from core.config import ROOT
+    r = client.get("/")
+    assert r.headers["cache-control"] == "no-cache"
+    for name in ("app.js", "styles.css"):
+        v = hashlib.sha256((ROOT / "web" / name).read_bytes()).hexdigest()[:10]
+        assert f'"/static/{name}?v={v}"' in r.text
+    assert not re.search(r'"/static/(app\.js|styles\.css)"', r.text)
+    assert client.get(f"/static/app.js?v=anything").status_code == 200

@@ -306,6 +306,12 @@ opening the page before logging in can't lock anyone out.
 - **Enter:** submits the form.
 - **Checked in Edge, by keyboard only:** the toggle, then a padded code submitted with Enter.
 
+**Stale JavaScript after a deploy (found while verifying the login page).** The public page had the new HTML but old
+behaviour: Cloudflare's edge was serving the previous `/static/app.js` from its cache (`cf-cache-status: HIT`,
+4-hour TTL), while the server had the new file. Fix: the page links `app.js`, `styles.css` and the icon with a
+content hash (`?v=…`), so every deploy gets new URLs no cache has seen; the page itself is sent with `no-cache`.
+Test: `test_page_links_assets_by_content_hash_and_is_not_cached`.
+
 **The client IP comes from `CF-Connecting-IP`, not `X-Forwarded-For` (found while adding the limit).** uvicorn runs
 with `--forwarded-allow-ips *` and then takes the *leftmost* `X-Forwarded-For` entry. Through Cloudflare the caller
 controls that entry, so a fresh fake IP per request would have dodged any per-IP limit. Cloudflare sets
