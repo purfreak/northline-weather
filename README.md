@@ -15,7 +15,7 @@ that reopens the same result without any AI call.
 - Design and rationale: [PLAN.md](PLAN.md) (architecture, methodology, milestones) and [DECISIONS.md](DECISIONS.md)
   (every judgment call, D1–D28).
 
-**Status (2026-12-03, feature freeze):** methodology 1.2.0, snapshot `20261121-47fb577e`. 108 unit tests pass; the
+**Status (2026-12-03, feature freeze):** methodology 1.2.0, snapshot `20261121-47fb577e`. 109 unit tests pass; the
 live eval set passes 18 of 18 on the web UI's figures-first path. Runs locally with `docker compose up`; the public
 deploy is the one open item.
 

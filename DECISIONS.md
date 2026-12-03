@@ -258,11 +258,20 @@ the paid tier too. **Not clearly faster.**
 **Decision (user's rule).** Keep the paid tier for its data terms; **the figures-first UI (D26) stays the latency
 mitigation**. No model change (feature freeze).
 
-**Found in this run (not fixed, feature freeze):** the flood follow-up's summary fell back to the deterministic
-one-liner. The summary call sets `tool_choice: "none"`, yet Gemini returned a tool call (`requires_action`: a rerun
-of the flood ranking it had just received). The figures were correct and complete. Seen in 1 of 6 answers here and
-0 of 14 in the last full eval. Candidate fix, unverified: send no tool declarations with the summary call. It needs a
-few live calls and an eval rerun to confirm.
+**Found in this run, then fixed (bug fix, allowed in the freeze):** the flood follow-up's summary fell back to the
+deterministic one-liner. The summary call set `tool_choice: "none"`, yet Gemini returned a tool call
+(`requires_action`: a rerun of the flood ranking it had just received). The figures were correct and complete. Seen
+in 1 of 6 answers here, 0 of 14 in the previous full eval.
+- **Fix:** the summary call sends **no tool declarations** (and no `tool_choice`), so a tool call isn't possible.
+  It still continues the same interaction, so the model writes over the exact results it chose. Unit test:
+  `test_gemini_summary_call_sends_no_tools`.
+- **Live check:** the follow-up cases (Midwest winter → flooding; rank all → without heat → winter double → last ten
+  years): 6 of 6 pass, all summaries written by the model, 12 calls.
+- **Full eval after the fix** (run `20261203-035458`, paid tier, 32 calls): **18 of 18, 0 fallback summaries, 0
+  correction rounds.** The summary step's median time is 4.6 s, as before. This run was slower overall (figures
+  median 12.9 s, worst 42.7 s; full answer median 20.2 s, worst 47.4 s) because of the first, tool-choice call,
+  which the fix doesn't touch: a single-call refusal took 38 s. That's the service variance described above, and
+  the reason figures-first stays.
 
 **Rule agreed in advance:** if the paid tier isn't clearly faster, the figures-first UI (D26) stays the mitigation:
 the evidence panel fills after one call and the summary follows. `LLM_DAILY_BUDGET` (400 calls/day) stays as a cost

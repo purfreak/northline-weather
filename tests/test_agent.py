@@ -180,3 +180,21 @@ def test_flagged_figures_are_always_mentioned_even_if_the_model_omits_it():
     assert r2["narrative"] == ok                                  # no duplicate when the model already said it
     r3 = ask(client_with(FakeLLM([[("rank_hubs", {"hazards": ["heat"]})]], narrative="Dallas leads.")), "heat")
     assert "reporting" not in r3["narrative"]                     # unflagged figures get no note
+
+
+
+def test_gemini_summary_call_sends_no_tools():
+    """D28 fix: the summary step must not offer tools, so the model cannot answer it with a tool call."""
+    from types import SimpleNamespace
+    from agent.llm import GeminiLLM, LLMTurn, ToolCall
+    g = GeminiLLM("gemini-3.8-flash", api_key="test-not-a-key", attempts=1)
+    sent = {}
+    def fake_create(**body):
+        sent.update(body)
+        return SimpleNamespace(output_text="Chicago ranks first.", usage=None, steps=[], status="completed")
+    g._create = fake_create
+    call = ToolCall(id="c1", name="rank_hubs", arguments={})
+    turn = LLMTurn(tool_calls=[call], handle="prev-1")
+    assert g.write(turn, [(call, {"ok": 1})], "system", [{"name": "rank_hubs"}]) == "Chicago ranks first."
+    assert "tools" not in sent and "tool_choice" not in sent.get("generation_config", {})
+    assert sent["previous_interaction_id"] == "prev-1"

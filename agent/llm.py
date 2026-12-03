@@ -101,9 +101,11 @@ class GeminiLLM:
     def write(self, turn: LLMTurn, results: list[tuple[ToolCall, dict]], system: str, tools: list[dict]) -> str:
         inputs = [{"type": "function_result", "name": c.name, "call_id": c.id,
                    "result": [{"type": "text", "text": json.dumps(r, separators=(",", ":"))}]} for c, r in results]
+        # No tool declarations here (D28 fix): with tools present and tool_choice "none", Gemini still sometimes
+        # returned a tool call (a rerun of the ranking it had just received), which left the summary empty.
+        # `tools` stays in the signature for other LLM implementations.
         it = self._create(input=inputs, previous_interaction_id=turn.handle, system_instruction=system,
-                          tools=self._decls(tools),
-                          generation_config={"tool_choice": "none", "thinking_level": self.thinking["write"], "max_output_tokens": 1024})
+                          generation_config={"thinking_level": self.thinking["write"], "max_output_tokens": 1024})
         self.last_usage = _usage(it)
         text = getattr(it, "output_text", None) or ""
         if not text.strip():
