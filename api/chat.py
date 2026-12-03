@@ -9,7 +9,7 @@ from agent.loop import Sessions, _fallback_summary, _with_reporting_notes, answe
 
 
 class StateIn(BaseModel):
-    session_id: str = Field(max_length=64)
+    session_id: str | None = Field(default=None, max_length=64)   # none yet: the UI was used before the first question
     query: dict
 
 

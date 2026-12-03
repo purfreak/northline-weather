@@ -13,10 +13,10 @@ that reopens the same result without any AI call.
   grounding check removes any sentence quoting a number that is not in the tool results. Without a key, everything
   except free-text chat still works.
 - Design and rationale: [PLAN.md](PLAN.md) (architecture, methodology, milestones) and [DECISIONS.md](DECISIONS.md)
-  (every judgment call, D1–D29).
+  (every judgment call, D1–D30).
 
 **Status (2026-12-03, feature freeze):** live at **https://northline.dmitriyp.ru** (access code required).
-Methodology 1.2.0, snapshot `20261121-47fb577e`. 116 unit tests pass; the live eval set passes 18 of 18 on the web
+Methodology 1.2.0, snapshot `20261121-47fb577e`. 118 unit tests pass; the live eval set passes 18 of 18 on the web
 UI's figures-first path.
 
 ## Quick start

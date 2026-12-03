@@ -53,8 +53,6 @@ a { color: var(--accent); }
 }
 .tab:hover { background: var(--surface-2); color: var(--text); }
 .tab.is-active { color: var(--accent); background: var(--accent-soft); }
-.asof { margin-left: auto; font-size: 13px; color: var(--text-3); text-align: right; }
-.asof strong { color: var(--text-2); font-weight: 600; }
 
 .banner {
   margin: 12px 24px 0; padding: 10px 14px; border-radius: var(--radius);
@@ -153,6 +151,59 @@ table.rank th:first-child, table.rank td.pos { width: 1%; }   /* rank number: as
 .chip button:hover { color: var(--text); background: var(--surface-2); }
 .chip.static { padding-right: 9px; color: var(--text-2); background: var(--surface-2); }
 
+/* hazard toggles: active = filled, removed = greyed (dashed, hollow dot) and clickable to add back */
+.chip.toggle { padding: 4px 10px 4px 9px; cursor: pointer; font: inherit; font-size: 13px; }
+.chip.toggle.on { background: var(--accent-soft); border-color: #9fbccb; color: var(--text); font-weight: 550; }
+.chip.toggle:not(.on) { background: var(--surface); border-style: dashed; color: var(--text-3); }
+.chip.toggle:not(.on) .dot { display: none; }   /* the "+" already says it's off */
+.chip.toggle:not(.on)::before { content: "+"; margin-right: -2px; font-weight: 600; }
+.chip.toggle:hover { border-color: var(--accent); }
+.chip.toggle[aria-disabled="true"] { cursor: default; }
+.chip.toggle:focus-visible, .seg-btn:focus-visible, .dnote:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* hub selector: segmented control + "Choose hubs…" popover */
+.hub-ctl { position: relative; display: inline-flex; }
+.seg-group { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+.seg-btn { border: 0; border-right: 1px solid var(--border-strong); background: var(--surface); padding: 4px 10px; font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.seg-btn:last-child { border-right: 0; }
+.seg-btn:hover { background: var(--surface-2); color: var(--text); }
+.seg-btn.on { background: var(--accent-soft); color: var(--text); font-weight: 550; }
+.hub-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 340px; max-width: calc(100vw - 32px);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(15, 27, 45, .14); padding: 14px; }
+.hub-pop.flip { left: auto; right: 0; }
+@media (max-width: 600px) {   /* phones: a bottom sheet across the screen, never past its edge */
+  .hub-pop { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-width: none; }
+}
+.hub-pop fieldset { border: 0; margin: 0; padding: 0; }
+.hub-pop legend { font-weight: 600; font-size: 13.5px; margin-bottom: 8px; padding: 0; }
+.hub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.hub-opt { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 3px 0; cursor: pointer; }
+.hub-opt input { width: 16px; height: 16px; accent-color: var(--accent); }
+.hub-help { font-size: 12.5px; color: var(--text-3); margin: 10px 0 0; }
+.hub-err { color: #b42318; font-size: 12.5px; min-height: 0; }
+.hub-err:not(:empty) { margin-top: 6px; }
+.hub-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.hub-actions .spacer { flex: 1; }
+.btn-link { border: 0; background: none; color: var(--accent); padding: 4px 2px; font-size: 13px; cursor: pointer; }
+.btn-link:hover { text-decoration: underline; }
+
+/* data notes: one consistent badge + one plain line, linking to the Methodology section */
+.dnotes { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.dnote { display: block; font-size: 12px; line-height: 1.4; font-weight: 400; color: var(--text-2); text-decoration: none; }   /* text wraps under the badge: full cell width */
+.dnote:hover .dnote-text { text-decoration: underline; color: var(--text); }
+.dnote-badge { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; padding: 0 5px; border-radius: 3px;
+  background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); white-space: nowrap; margin-right: 6px; display: inline-block; line-height: 1.45; }
+.flag-detail { margin-top: 6px; font-size: 13px; }
+.flash { background: var(--warn-bg); transition: background .6s; }
+
+/* what changed: summary first, the full list behind "Show details" */
+.refresh h3 { display: flex; align-items: center; gap: 6px; }
+.refresh h3 .tag { margin-left: 0; }
+.refresh-summary { font-size: 14.5px; margin: 4px 0 10px; color: var(--text); }
+.refresh-details { margin-top: 8px; }
+.refresh-details > summary { cursor: pointer; color: var(--accent); font-size: 13.5px; font-weight: 550; padding: 4px 0; }
+.refresh-details[open] > summary { margin-bottom: 6px; }
+
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--text-2); margin-bottom: 8px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
@@ -168,13 +219,13 @@ table.rank tr:last-child td { border-bottom: 0; }
 table.rank tr.row-link { cursor: pointer; }
 table.rank tr.row-link:hover td { background: var(--surface-2); }
 td.pos { color: var(--text-3); width: 28px; }
-td.hub { font-weight: 600; min-width: 150px; width: 34%; }   /* notes and tags wrap under the name; long ones used to push the scores off-screen */
+td.hub { font-weight: 600; min-width: 150px; width: 44%; }   /* notes and tags wrap under the name; long ones used to push the scores off-screen */
 td.hub .hubname { white-space: nowrap; margin-right: 2px; }
 td.hub .tag { margin: 2px 6px 2px 0; }
 td.hub .tag { font-weight: 500; }
 .tag { display: inline-block; font-size: 11.5px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); margin-left: 6px; }
 .tag.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
-td.barcell { width: 26%; min-width: 120px; }
+td.barcell { width: 18%; min-width: 96px; }
 .bar { display: flex; height: 14px; gap: 2px; align-items: stretch; }
 .bar .seg { height: 100%; min-width: 0; }
 .bar .seg:last-child { border-radius: 0 4px 4px 0; }
@@ -262,13 +313,12 @@ input[type="password"]::-ms-clear,
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {
   .topbar { flex-wrap: wrap; gap: 10px 16px; padding: 10px 14px; }
-  .asof { margin-left: 0; text-align: left; width: 100%; }
   main { padding: 12px; }
   .ask-grid { grid-template-columns: 1fr; height: auto; }
   .chat { height: auto; }
   .chat-log { max-height: 62vh; }
   .evidence { overflow: visible; }
-  td.barcell { min-width: 110px; }
+  td.barcell { min-width: 84px; }
   table.rank .hzcol { display: none; }
   .def { grid-template-columns: 1fr; }
   .doc { padding: 18px; }

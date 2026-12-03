@@ -198,3 +198,29 @@ def test_gemini_summary_call_sends_no_tools():
     assert g.write(turn, [(call, {"ok": 1})], "system", [{"name": "rank_hubs"}]) == "Chicago ranks first."
     assert "tools" not in sent and "tool_choice" not in sent.get("generation_config", {})
     assert sent["previous_interaction_id"] == "prev-1"
+
+
+def test_hub_selector_choice_reaches_the_next_follow_up():
+    """User testing (D30): the hub selector re-queries the deterministic endpoint and syncs that query into the chat,
+    so a follow-up like "and without heat?" starts from the chosen hubs. Scores stay relative to all 12 hubs."""
+    llm = FakeLLM([[MIDWEST_WINTER], [MIDWEST_WINTER]])
+    c = client_with(llm)
+    sid = ask(c, "Which Midwest hubs get hit worst in winter?")["session_id"]
+    env = c.get("/api/rankings", params={"hubs": "miami,houston,dallas"}).json()        # what the selector fetches
+    assert [r["hub"] for r in env["result"]["rows"]] == ["houston", "dallas", "miami"]
+    full = {r["hub"]: r["score"] for r in c.get("/api/rankings").json()["result"]["rows"]}
+    assert all(r["score"] == full[r["hub"]] for r in env["result"]["rows"])           # only the list changes
+    assert c.post("/api/chat/state", json={"session_id": sid, "query": env["query"]}).status_code == 200
+    ask(c, "and without heat?", sid)
+    assert '"hubs":["dallas","houston","miami"]' in llm.last_prompt
+
+
+
+def test_selector_before_any_question_still_reaches_the_first_follow_up():
+    """The UI may sync state before the chat has a session (hub selector used first): the server starts one."""
+    llm = FakeLLM([[MIDWEST_WINTER]])
+    c = client_with(llm)
+    env = c.get("/api/rankings", params={"hubs": "miami,houston"}).json()
+    r = c.post("/api/chat/state", json={"session_id": None, "query": env["query"]}).json()
+    ask(c, "and without heat?", r["session_id"])
+    assert '"hubs":["houston","miami"]' in llm.last_prompt

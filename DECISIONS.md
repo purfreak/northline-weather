@@ -1,6 +1,6 @@
 # Decision log
 
-Running log of decisions, D1–D29 in order. Format: **Decision** · Options considered · Why · What we'd ask the customer.
+Running log of decisions, D1–D30 in order. Format: **Decision** · Options considered · Why · What we'd ask the customer.
 Settled inputs (customer answers, decisions made before the build) are listed at the end for reference.
 Thresholds and weights live in `config/methodology.yaml` (versioned) and are served at `/api/methodology`.
 
@@ -333,6 +333,58 @@ chat rate limit, which used the caller-chosen session ID before.
 - Lockout (first version, 10 per 10 min): 8 more wrong codes, each with a different fake `X-Forwarded-For`. The
   11th wrong attempt got 429, the right code was refused while locked, and `/health` stayed open. Not repeated for
   the loosened limit: that's covered by unit tests.
+
+## D30. Usability fixes from user testing, including the hub selector as a deliberate exception to the feature freeze (2026-12-03)
+**Decision (user, after testing the service as a user).** UI and wording only; methodology, scores and the API's
+numbers are unchanged. The hub selector is new functionality, added despite the feature freeze because testing showed
+it's needed.
+
+1. **Sources.** The footer now reads "Sources (all NOAA): GHCN-Daily station data · Storm Events reports · HURDAT2
+   hurricane tracks", so it no longer seems to contradict "answers come from NOAA". The Methodology link left the
+   footer (it has its own tab); the Methodology page's heading is "Sources (all NOAA)".
+2. **Data date shown once, in plain words.** The header no longer repeats data dates, methodology and snapshot. The
+   footer under the evidence says "Data: 1996–2025 · updated 3 Dec 2026 · Methodology v1.2.0".
+   - "Updated" is the date the published snapshot last changed. No NOAA fetch date is recorded, and showing one
+     date for all sources would wrongly suggest they're all current to it.
+   - Per-source end dates (stations, storm reports, hurricane season) are in a tooltip and in a new Methodology
+     section, "Data dates and snapshot".
+   - The snapshot ID left the visible UI. It stays in shared links, on the Methodology page and in the API.
+   - The refreshed-link banner and What changed no longer show IDs: refreshes are named by type and date.
+3. **Data notes.** Every extra label on a hub is now a consistent "Data note" badge with one plain line, linking to
+   the Methodology section that explains it (Scoring, Missing data or Reporting changes). The wording follows the
+   actual rules:
+   - Reporting change: "Flood reports rose from 2015 because of how they're recorded; heavy rain barely changed."
+     I wrote "barely changed", not the suggested "didn't change", because heavy-rain days rose 18%.
+   - Zero by evidence: "No snowfall recorded and no winter-storm reports in 30 years; winters without station data
+     count as zero." Only the 15 unrecorded winters are counted as zero, not every year.
+   - Partial coverage: "Winter: data for 27 of 30 years; the missing years are left out, not counted as zero."
+   - Close scores: "Very close to the next hub (0.6 points); effectively tied." The Methodology page's Scoring
+     section now explains the 2-point rule.
+   Used in the ranking, the Why view and the hub view.
+4. **Hint text.** "Refine the last answer, e.g. 'ok, and without heat?'"
+5. **Hazard toggles.** All four hazards are always shown. Active ones are filled; removed ones are greyed out and
+   dashed ("+ Heat") and can be clicked to add back. The last active one can't be removed (it says so). No AI call:
+   the same deterministic endpoint as before, with the chat kept in sync.
+6. **What changed.**
+   - A one-line purpose at the top: "Shows what moved after each monthly data refresh, so you can see when a hub's
+     picture changes."
+   - Each refresh is named by type and date, and leads with a computed summary, rank moves first (e.g. "9 hubs
+     changed overall rank · 3 moves in single-hazard rankings · 240 new event days · 2 coverage changes"). The full
+     list is behind "Show details".
+   - The simulated-refresh note stays.
+7. **Hub selector (feature-freeze exception).** "All hubs / Midwest / Choose hubs…", next to the chips.
+   - "Choose hubs…" opens 12 checkboxes (a bottom sheet on phones).
+   - It uses the deterministic endpoint (no AI call) and syncs the query into the chat, even before the first question, so "and without heat?" keeps
+     the chosen hubs (unit test: `test_hub_selector_choice_reaches_the_next_follow_up`).
+   - Scores stay relative to all 12 hubs (D17); the popover says so and the test checks it.
+
+**Checked:** 118 unit tests pass. Screenshots in Edge at 1440 and 390 px of the ranking with Data notes, the hazard
+toggles (removed, added back, last-one guard, keyboard), the hub selector (Midwest, three chosen hubs, the popover)
+and What changed (summary and details). The six-view check at 1440/1280/1024/390 shows no sideways overflow. Found
+and fixed on the way:
+- On phones the hub popover ran off the screen; it's now a bottom sheet.
+- The Data notes wrapped into narrow columns; the text now wraps under the badge, and the Hub column is wider.
+- A removed hazard showed both "+" and an empty dot; the dot is gone.
 
 ---
 
