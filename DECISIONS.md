@@ -305,6 +305,9 @@ opening the page before logging in can't lock anyone out.
 - **Spaces:** surrounding spaces are trimmed in the browser and on the server (login and header).
 - **Enter:** submits the form.
 - **Checked in Edge, by keyboard only:** the toggle, then a padded code submitted with Enter.
+- **One eye icon only:** Edge adds its own reveal button to password fields while you type, which made two eye icons.
+  It's hidden with `::-ms-reveal` / `::-ms-clear { display: none }`. Checked in Edge 158, Chromium 159 and Firefox 159
+  with screenshots while typing and after toggling: one icon each. A control run against the old CSS showed both.
 
 **Stale JavaScript after a deploy (found while verifying the login page).** The public page had the new HTML but old
 behaviour: Cloudflare's edge was serving the previous `/static/app.js` from its cache (`cf-cache-status: HIT`,
