@@ -11,6 +11,10 @@ services:
         required: false
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"     # localhost only; the tunnel or Caddy is the public side
+    environment:
+      # Client IP for rate limits: Cloudflare's header (the tunnel). With the Caddy alternative set CLIENT_IP_HEADER=
+      # (empty) in .env, or a caller could send this header to dodge the per-IP limits.
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER-cf-connecting-ip}
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped

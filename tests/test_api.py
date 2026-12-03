@@ -113,3 +113,42 @@ def test_security_headers_are_set_by_the_app(client):
         assert r.headers["x-content-type-options"] == "nosniff"
         assert r.headers["x-frame-options"] == "DENY"
     assert "content-security-policy" not in client.get("/docs").headers   # Swagger UI needs its CDN
+
+
+def test_wrong_access_codes_are_limited_per_ip():
+    """10 wrong codes per IP per 10 minutes, counted across /api/login and the header; then 429, even for the right
+    code (or guessing would just continue). Other IPs are unaffected; requests with no code never count."""
+    c = TestClient(create_app(settings(access_code="ridge-test", client_ip_header="cf-connecting-ip")))
+    a, b = {"cf-connecting-ip": "203.0.113.7"}, {"cf-connecting-ip": "198.51.100.2"}
+    for _ in range(20):
+        assert c.get("/api/meta", headers=a).status_code == 401          # no code: never counted
+    for i in range(10):
+        r = (c.post("/api/login", json={"code": f"guess{i}"}, headers=a) if i % 2
+             else c.get("/api/meta", headers=a | {"x-access-code": f"guess{i}"}))
+        assert r.status_code == 401
+    r = c.post("/api/login", json={"code": "ridge-test"}, headers=a)
+    assert r.status_code == 429 and int(r.headers["retry-after"]) > 0 and "Try again" in r.json()["detail"]
+    assert c.get("/api/meta", headers=a | {"x-access-code": "ridge-test"}).status_code == 429
+    assert c.post("/api/login", json={"code": "ridge-test"}, headers=b).status_code == 200   # another IP is fine
+
+
+def test_forwarded_for_cannot_dodge_the_limit():
+    """Behind Cloudflare the IP comes from CF-Connecting-IP; a caller-supplied X-Forwarded-For changes nothing."""
+    c = TestClient(create_app(settings(access_code="ridge-test", client_ip_header="cf-connecting-ip")))
+    for i in range(10):
+        c.post("/api/login", json={"code": "x"}, headers={"cf-connecting-ip": "203.0.113.9", "x-forwarded-for": f"10.0.0.{i}"})
+    r = c.post("/api/login", json={"code": "x"}, headers={"cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "10.9.9.9"})
+    assert r.status_code == 429
+
+
+def test_window_expiry_lifts_the_limit(monkeypatch):
+    import api.security as sec
+    clock = [1000.0]
+    monkeypatch.setattr(sec.time, "monotonic", lambda: clock[0])
+    f = sec.FailedCodes(limit=10, window_s=600)
+    for _ in range(10):
+        f.record("1.2.3.4")
+    with pytest.raises(Exception):
+        f.check("1.2.3.4")
+    clock[0] += 601
+    f.check("1.2.3.4")                                                    # no exception: the window has passed

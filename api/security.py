@@ -1,6 +1,7 @@
 """Access code and rate limiting (Sam: "what stops people using it as a free chatbot").
 
 - A shared access code (ACCESS_CODE) protects /api/* except /health and /api/login. Off when unset (local dev).
+- Wrong access codes are limited per client IP (10 per 10 minutes by default), on /api/login and on the header.
 - Chat is rate-limited per client (per minute and per day) and the whole service has a daily LLM-call budget,
   which keeps a public URL from draining the Gemini quota.
 """
@@ -15,11 +16,56 @@ from fastapi import HTTPException, Request
 COOKIE = "nl_access"
 
 
-def check_access(request: Request, code: str | None) -> None:
+def client_ip(request: Request, header: str | None) -> str:
+    """The caller's IP. Behind the Cloudflare tunnel use CF-Connecting-IP, which Cloudflare sets itself.
+    Not X-Forwarded-For: with --forwarded-allow-ips * uvicorn takes its leftmost entry, which the caller controls.
+    The app port is bound to 127.0.0.1, so only the tunnel (or the server itself) can reach it with this header."""
+    if header and (v := request.headers.get(header, "").strip()):
+        return v
+    return request.client.host if request.client else "unknown"
+
+
+class FailedCodes:
+    """Wrong access codes per client IP in a sliding window. Over the limit, every code attempt from that IP gets
+    429 (the right code too, or guessing would simply continue). Requests that present no code don't count."""
+
+    def __init__(self, limit: int, window_s: int):
+        self.limit, self.window_s = limit, window_s
+        self.fails: dict[str, deque] = defaultdict(deque)
+
+    def _recent(self, ip: str) -> deque:
+        q, now = self.fails[ip], time.monotonic()
+        while q and now - q[0] > self.window_s:
+            q.popleft()
+        return q
+
+    def check(self, ip: str) -> None:
+        q = self._recent(ip)
+        if len(q) >= self.limit:
+            wait = int(self.window_s - (time.monotonic() - q[0])) + 1
+            raise HTTPException(429, f"Too many wrong access codes. Try again in {max(1, round(wait / 60))} min.",
+                                headers={"Retry-After": str(wait)})
+
+    def record(self, ip: str) -> None:
+        self._recent(ip).append(time.monotonic())
+        if len(self.fails) > 10_000:           # bound memory: drop IPs with nothing recent
+            for k in [k for k, v in self.fails.items() if not v]:
+                del self.fails[k]
+
+
+def code_matches(given: str, code: str) -> bool:
+    return hmac.compare_digest(given.encode(), code.encode())
+
+
+def check_access(request: Request, code: str | None, failed: FailedCodes | None = None, ip: str = "unknown") -> None:
     if not code:
         return
     given = request.headers.get("x-access-code") or request.cookies.get(COOKIE) or ""
-    if not hmac.compare_digest(given.encode(), code.encode()):
+    if given and failed:
+        failed.check(ip)
+    if not code_matches(given, code):
+        if given and failed:
+            failed.record(ip)
         raise HTTPException(status_code=401, detail="access code required")
 
 

@@ -5,7 +5,6 @@ Run: uvicorn api.main:app --reload
 """
 from __future__ import annotations
 
-import hmac
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from api.security import COOKIE, RateLimiter, check_access
+from api.security import COOKIE, FailedCodes, RateLimiter, check_access, client_ip, code_matches
 from api.settings import Settings, load_settings
 from core import analysis as A
 from core.config import HAZARDS, ROOT, get_config
@@ -73,8 +72,11 @@ def create_app(settings: Settings | None = None, store: Store | None = None, llm
             h.setdefault("Strict-Transport-Security", "max-age=31536000")
         return response
 
+    failed_codes = FailedCodes(settings.code_attempts, settings.code_window_s)
+    app.state.client_ip = lambda request: client_ip(request, settings.client_ip_header)
+
     def guard(request: Request) -> None:
-        check_access(request, settings.access_code)
+        check_access(request, settings.access_code, failed_codes, app.state.client_ip(request))
 
     def meta() -> dict:
         m = store.meta
@@ -102,10 +104,13 @@ def create_app(settings: Settings | None = None, store: Store | None = None, llm
                 "access_code_required": bool(settings.access_code)}
 
     @app.post("/api/login")
-    def login(body: Login, response: Response):
+    def login(body: Login, request: Request, response: Response):
         if not settings.access_code:
             return {"ok": True}
-        if not hmac.compare_digest(body.code.encode(), settings.access_code.encode()):
+        ip = app.state.client_ip(request)
+        failed_codes.check(ip)
+        if not code_matches(body.code, settings.access_code):
+            failed_codes.record(ip)
             raise HTTPException(401, "wrong access code")
         response.set_cookie(COOKIE, body.code, httponly=True, samesite="strict", secure=settings.cookie_secure,
                             max_age=30 * 86400)

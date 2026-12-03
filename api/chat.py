@@ -48,7 +48,7 @@ def register_chat(app: FastAPI, guard, llm=None) -> None:
         message = body.message.strip()
         if len(message) > settings.max_input_chars:
             raise HTTPException(413, f"Please keep questions under {settings.max_input_chars} characters.")
-        app.state.limiter.check(body.session_id or (request.client.host if request.client else "anon"))
+        app.state.limiter.check(app.state.client_ip(request))   # per IP: a session id is chosen by the caller
         session = sessions.get(body.session_id)
         if app.state.llm is None:
             return {"session_id": session.id, "status": "llm_not_configured",

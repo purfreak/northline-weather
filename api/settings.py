@@ -22,6 +22,9 @@ class Settings:
     llm_daily_budget: int
     max_tool_rounds: int
     cookie_secure: bool
+    client_ip_header: str | None = None     # e.g. cf-connecting-ip behind a Cloudflare tunnel; else the socket address
+    code_attempts: int = 10                 # wrong access codes allowed per client IP ...
+    code_window_s: int = 600                # ... per this many seconds, then 429
 
 
 def load_settings() -> Settings:
@@ -37,4 +40,7 @@ def load_settings() -> Settings:
         llm_daily_budget=int(os.getenv("LLM_DAILY_BUDGET", "400")),
         max_tool_rounds=int(os.getenv("MAX_TOOL_ROUNDS", "2")),
         cookie_secure=os.getenv("COOKIE_SECURE", "false").lower() == "true",
+        client_ip_header=(os.getenv("CLIENT_IP_HEADER") or "").strip().lower() or None,
+        code_attempts=int(os.getenv("ACCESS_CODE_ATTEMPTS", "10")),
+        code_window_s=int(os.getenv("ACCESS_CODE_WINDOW_S", "600")),
     )
