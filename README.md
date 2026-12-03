@@ -13,7 +13,11 @@ that reopens the same result without any AI call.
   grounding check removes any sentence quoting a number that is not in the tool results. Without a key, everything
   except free-text chat still works.
 - Design and rationale: [PLAN.md](PLAN.md) (architecture, methodology, milestones) and [DECISIONS.md](DECISIONS.md)
-  (every judgment call, D1–D27).
+  (every judgment call, D1–D28).
+
+**Status (2026-12-03, feature freeze):** methodology 1.2.0, snapshot `20261121-47fb577e`. 108 unit tests pass; the
+live eval set passes 18 of 18 on the web UI's figures-first path. Runs locally with `docker compose up`; the public
+deploy is the one open item.
 
 ## Quick start
 
@@ -45,12 +49,13 @@ DOMAIN=weather.example.com docker compose --profile deploy up -d
 | `ACCESS_CODE` | (empty = open) | Shared access code required by every `/api` route. |
 | `MAX_INPUT_CHARS` | 500 | Longest accepted question. |
 | `CHAT_PER_MINUTE` / `CHAT_PER_DAY` | 6 / 150 | Per-client chat rate limits. |
-| `LLM_DAILY_BUDGET` | 400 | Max LLM calls per day for the whole app (free tier). |
+| `LLM_DAILY_BUDGET` | 400 | Max LLM calls per day for the whole app (a cost cap). |
 | `LLM_THINKING_CHOOSE` / `LLM_THINKING_WRITE` | low / low | Gemini thinking level per step (D26). |
 | `MAX_TOOL_ROUNDS` | 2 | Max tool-selection rounds per question (1–3 LLM calls in total). |
 | `COOKIE_SECURE` | false | Set to true behind HTTPS. |
 
-On the Gemini free tier, Google may use prompts to improve its products (see D14). Don't type confidential information.
+Use a key from a paid-tier Google Cloud project in production: on the free tier, Google may use prompts to improve its
+products (D14, D28).
 
 ## Rebuilding the data
 
@@ -70,12 +75,20 @@ thresholds and weights are in `config/methodology.yaml`.
 
 ```bash
 uv run pytest                 # unit + API + agent tests (fake LLM; no key or network needed)
-uv run python -m evals.run    # live evals against Gemini (needs the key; small and throttled for the free tier)
+uv run python -m evals.run --two-step          # live evals on the web UI's figures-first path (needs the key)
+uv run python -m evals.run --only q2_miami     # one or more cases by id prefix; --list shows them
 ```
 
+The eval set (`evals/cases.yaml`, 12 cases, 18 questions, about 33 LLM calls) covers Dana's questions and follow-ups,
+the investment question, off-topic, forecast and non-hub refusals, two prompt injections, and a three-run consistency
+check. A case fails if the figures are wrong, a forbidden claim appears, or the model didn't write the summary itself.
+The runner stops at the first quota error instead of retrying, and prints correction rounds and latency. Results go
+to `evals/results/` (gitignored).
+
 The tests cover the hazard rules (including missing data never counting as zero), fixed normalization, deterministic
-tie-breaking, the committee link, grounding, refusals and prompt injection (with a fake LLM), and golden figures from the
-real snapshot (e.g. Denver had 12 snow days in 2025, each dated).
+tie-breaking, the committee link, grounding, refusals and prompt injection (with a fake LLM), the zero-snow evidence
+rule, the reporting-change check, and golden figures from the real snapshot (e.g. Denver had 12 snow days in 2025,
+each dated; only Miami flooding is flagged, from 2015).
 
 ## API
 
@@ -108,3 +121,42 @@ core/      periods, geo, hazards, query,     api/     FastAPI app, security, cha
 web/       index.html, styles.css, app.js    tests/   pytest suite      evals/  live LLM evals
 data/      northline.sqlite + snapshot.json  deploy/  Caddyfile
 ```
+
+## Known limitations and next steps
+
+What the numbers don't capture (also on the Methodology page):
+- **Heat is temperature only.** Days at or above 100 °F; humidity isn't counted, so Miami and Houston heat stress is
+  understated (D7).
+- **Flooding comes from reports, county-wide.** Large counties (Los Angeles) include areas far from the hub (D6), and
+  reports depend on how each NWS office files them. **Miami's flood counts jump in 2015 because of a reporting change**
+  (heavy rain at the airport barely changed). The figure stays in the score as published, with a label everywhere; before
+  2015 Miami ranked #10 of 12 for flooding (D27).
+- **The reporting-change check covers flooding only.** Winter reports would need snow days as their cross-check; not
+  built (D27).
+- **Miami's winter rests on evidence, not measurements, for half the seasons:** 15 of 30 winters were recorded, all
+  with zero snow, so the rest count as zero and say so (D25).
+- **Storms at the edge of the 100-mile radius count** (Harvey 2017 for Houston at 99 mi) (D5). Damage is reported
+  property damage for all owners, in nominal dollars, often blank, and never in the score (D10).
+- **The top three overall are within 0.7 points** (Houston, Dallas, Miami). The order is deterministic but rests on
+  the thresholds and equal weights, so the UI marks them "close" (D21).
+
+How the service behaves:
+- **Latency is the AI service's.** Figures appear after one call (median 10 s on the free tier, worst 37 s); the
+  written summary follows (median 14 s in total). Our computation takes 0.02 s (D26, D28).
+- **A shared link shows current numbers.** If the data has been refreshed since the link was made, a banner says so
+  and links to What changed; old snapshots aren't kept, so an old link can't show the old numbers (D18).
+- **One process, in-memory state.** Chat sessions and rate limits live in memory: a restart clears open
+  conversations (figures and links are unaffected), and more than one instance would need a shared store.
+- **One shared access code**, no user accounts.
+- **Refresh is manual.** `python -m ingest build` runs on demand; nothing schedules it, and there are no email or
+  push alerts (D12).
+
+Next steps, in the order I'd take them:
+1. Deploy (M9 in PLAN.md) behind the access code, with HTTPS via Caddy.
+2. Schedule the monthly refresh on the server, and send the What changed summary to the people who asked for it (Rob).
+3. Settle the open questions in DECISIONS.md with the customer: default weights (is winter worth double?), the
+   100-mile radius, the 100 °F heat threshold, each hub's county, and whether a stand-in station up to ~20 km away is
+   acceptable.
+4. Keep old snapshots so a committee link can reproduce the numbers it was made with (an audit trail).
+5. Run a small eval subset on a schedule, so a model or provider change shows up as a failed case, not a complaint.
+6. Extend the reporting-change check to winter (snow days as the cross-check) and consider a heat index for humid hubs.

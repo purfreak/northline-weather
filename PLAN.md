@@ -146,7 +146,7 @@ One sentence per hazard. All are counts per period, averaged over the valid peri
 | `reported_damage` | Separate damage view (Priya's "what it costs") | `hubs[]`, `hazards[]`, `period` |
 | `scope_note` | Marks part of a request as out of scope: off-topic, forecast, investment decision, non-hub location, or attempted override | `reason` (enum) |
 
-`period` = `{kind: "years"|"winters", start, end}`. Relative dates ("last year", "last winter") resolve against the **snapshot's** last complete year and winter (given in the prompt), not the wall clock, so they're reproducible.
+`period` = `{kind: "year"|"winter", start, end}` (all three required when a period is given; D27 follow-up). Relative dates ("last year", "last winter") resolve against the **snapshot's** last complete year and winter (given in the prompt), not the wall clock, so they're reproducible.
 
 Marcus's "should we invest in Miami?" → `scope_note(investment_decision)` + `rank_hubs`/`explain_hub` for Miami. The server prepends a fixed line ("Whether to invest is the committee's decision; here is the evidence relevant to it") and the evidence follows.
 
@@ -156,7 +156,7 @@ Marcus's "should we invest in Miami?" → `scope_note(investment_decision)` + `r
 
 ## 6. API (all JSON, documented by FastAPI's OpenAPI at `/docs`)
 
-`POST /api/chat` · `GET /api/rankings?hazards=&weights=&hubs=&region=&period=` · `GET /api/hubs` · `GET /api/hubs/{id}?period=` · `GET /api/hubs/{id}/days?metric=&period=` · `GET /api/damage` · `GET /api/changes` · `GET /api/methodology` · `GET /health` (no auth; reports snapshot id and whether the LLM is configured)
+As planned, with names settled during the build. The as-built list (including `/api/query` for committee links and the two-step `/api/chat/narrative`) is in the README's API section.
 
 ---
 
@@ -190,6 +190,8 @@ evals/     cases.yaml, run.py
 deploy/    Dockerfile, docker-compose.yml, Caddyfile
 ```
 
+As built, the core modules are `periods, geo, hazards, reporting, query, analysis, grounding, store` and the API is `main, security, chat`; see the README's Layout.
+
 Stack: Python 3.12 (uv, locked), FastAPI, uvicorn, pydantic, PyYAML, httpx (ingest only), `google-genai==3.6.1` (Interactions API), pytest.
 
 ---
@@ -208,7 +210,10 @@ Stack: Python 3.12 (uv, locked), FastAPI, uvicorn, pydantic, PyYAML, httpx (inge
 - [x] **M10** Post-verification changes (2026-12-03): D25 zero-snow evidence rule (methodology 1.1.0, Miami only), D26 two-step answers + latency measurements. 94 tests. Evals rerun on the two-step path (web UI): 17/18 pass; the 1 failure was a check flaw (a substring match caught Miami's true '0.0 heat days'), fixed with a Dallas-specific regex and re-scored from the saved answer with no new calls.
 - [x] **M11** D27 (2026-12-03): heavy-rain cross-check, reporting-change check (flags Miami flooding only, step 2015), labels everywhere incl. a guaranteed mention in answers; methodology 1.2.0; default rankings byte-identical. Two bugs found by the flood evals and fixed (empty summaries; half-specified period). Flood eval cases rerun: 4/4. 107 tests.
 - [x] **M12** Feature freeze. Period schema requires start+end (0 correction rounds, was 3 of 4 runs on the flood follow-up). Full eval on the figures-first path, 2026-12-03: **18/18**, 0 fallback summaries, 32 LLM calls. Latency for data answers: figures median 10.0 s, full answer median 14.4 s (p90 33.2 s, max 42.4 s; the slow ones were free-tier stalls in the tool-choice step). 108 tests.
+- [x] **M13** Wrap-up (2026-12-03): README (status, eval usage, Known limitations and next steps), DECISIONS D1–D28 in order (D28: paid tier and latency), this checklist closed except the deploy.
 - [ ] **M9** Deploy. **Stops to ask you for the server and domain.**
+
+**Status: feature-complete and frozen; only M9 (deploy) is open.** M9 is numbered before M10–M13 because it was planned first and waits on the server and domain.
 
 Each milestone ends with a run of the tests, a real start of the server where relevant, and a git commit.
 

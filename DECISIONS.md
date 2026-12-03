@@ -1,6 +1,6 @@
 # Decision log
 
-Running log of decisions. Format: **Decision** · Options considered · Why · What we'd ask the customer.
+Running log of decisions, D1–D28 in order. Format: **Decision** · Options considered · Why · What we'd ask the customer.
 Settled inputs (customer answers, decisions made before the build) are listed at the end for reference.
 Thresholds and weights live in `config/methodology.yaml` (versioned) and are served at `/api/methodology`.
 
@@ -57,6 +57,32 @@ Thresholds and weights live in `config/methodology.yaml` (versioned) and are ser
 - **Why:** "100 = the most-affected Northline hub for this hazard" is explainable to a committee and shows *why* A is above B: each hazard's contribution is a visible segment of the bar. The customer is split on winter weight, so the default is neutral and stated, and Marcus can say "weight winter double" (shown as a chip). The winter-only ranking already answers "winter is what kills us". Ties break by score (rounded to 0.1), then name.
 - **Ask:** settle default weights with Dana and Marcus. Does winter matter twice as much?
 
+### D10. Reported damage shown separately, never in the score
+- **Why:** Priya asked "frequency or cost?", and Marcus said there's no per-hub cost data. Storm Events `DAMAGE_PROPERTY` is all property in the county/zone, often blank, nominal dollars, so it's labeled as such. Blank = unknown (never 0), and the count of unestimated events is shown.
+
+### D11. Evidence, not recommendation
+- **Why:** the service ranks and explains. "Should we invest in Miami?" gets a fixed server-written line ("that's a decision for the committee") plus the evidence. Investment depends on things we don't see (capacity, lease, revenue), and a tool that recommends would be shouted at like the people it replaces.
+- **Ask:** would a structured "evidence pack per hub" for the committee be useful?
+
+### D12. "Tell me when something changes" = monthly refresh + diff view
+- **Options:** email/push alerts; per-user watch lists.
+- **Why:** the sources update monthly at best (Storm Events lags ~3 months, HURDAT2 yearly). A diff per refresh (rank moves, new events, metric changes ≥ 5 %, coverage changes, window roll-forward) in a What changed view + `/api/changes` gives Rob what he asked for without accounts or notification infrastructure. Push can be added in the portal later.
+- **Ask:** which changes would they act on? Who should be told?
+
+### D13. Follow-ups via a structured query state, canonicalized server-side
+- **Why:** "ok, and without heat?" must re-run *the same* ranking minus heat. The session stores `QueryState`. The model emits full new tool arguments, the server canonicalizes them (defaults, sorted lists, expanded regions) and shows what changed. Canonicalization also makes Priya's repeated question produce identical arguments even if the model phrases them differently.
+
+### D14. LLM integration: Gemini Interactions API, manual tool loop, forced tool choice, no temperature
+- **Options:** `generate_content` with automatic function calling; Interactions API.
+- **Why:** Google's current docs (read 2026-12-02) call the Interactions API GA and "recommended for all new projects", and `generate_content` legacy. SDK pinned at `google-genai==3.6.1` (latest on PyPI, 2026-11-18). A manual loop is where the iteration cap, read-only dispatch and argument validation live. Docs state Gemini 3.6+ **ignores** custom temperature/top_p/top_k and says to remove them, so none is set; reproducibility comes from the deterministic core. `thinking_level: "low"` for speed (default is medium). `previous_interaction_id` is used only within one question's tool loop. Conversation memory is our own `QueryState`, so the provider isn't the source of truth (switching providers = changing `agent/llm.py`).
+- **Tier:** built and evaluated on the free tier, where Google may use prompts to improve its products (acceptable for questions about public weather data). Production runs on the paid tier: no training use (D28).
+
+### D15. Deterministic refusals
+- **Why:** off-topic, forecasting, non-hub locations and override attempts route to `scope_note(reason)`, and the **server** writes the refusal text. The model can't be argued into writing a poem, because it never gets a free-text turn when it declines. Data answers can't be "pretend Dallas is safest": rankings come from tools, and the narrative is grounding-checked.
+
+### D16. Storage: SQLite
+- **Why:** the data is small (few MB) and read-mostly, the standard library handles it, it's a single file to commit and ship, and queries are simple aggregates over ~10⁴ rows. DuckDB would only matter for much larger analytical scans. Nothing found that justifies switching.
+
 ### D17. Fixed normalization: each hazard is scored against the worst of all 12 hubs (user change, 2026-12-03)
 - **Options:** normalize to the worst hub *in the current question* (original plan); fixed against all 12.
 - **Why:** with per-question normalization the same hub got a different score for "Midwest in winter" than for "all hubs in winter", which is the "different answer depending on how you ask" problem Priya raised. Now a hub's per-hazard score for a given window is the same in every view, and filters only change which hubs are listed. The baseline is per time window (a single winter is compared with all 12 hubs in that same winter). Hubs with insufficient data for a hazard are excluded from the baseline and listed as not ranked. Covered by a test: Midwest-only and all-hub rankings give identical scores for the Midwest hubs.
@@ -77,37 +103,6 @@ Thresholds and weights live in `config/methodology.yaml` (versioned) and are ser
 - **Finding:** on the real data, the default all-hazard top three are within 0.7 points (Houston 49.1, Dallas 48.5, Miami 48.4 of 100). The order is deterministic but rests on methodology choices (thresholds, radius, equal weights).
 - **Decision:** when two adjacent hubs differ by < 2 points, the evidence panel marks them "close", and the narrative can quote the precomputed difference. This guards against a committee reading #1 vs #3 as a real gap.
 - **Ask:** is a "close" band useful, or would they rather see tiers (high / medium / low)?
-
-### D10. Reported damage shown separately, never in the score
-- **Why:** Priya asked "frequency or cost?", and Marcus said there's no per-hub cost data. Storm Events `DAMAGE_PROPERTY` is all property in the county/zone, often blank, nominal dollars, so it's labeled as such. Blank = unknown (never 0), and the count of unestimated events is shown.
-
-### D11. Evidence, not recommendation
-- **Why:** the service ranks and explains. "Should we invest in Miami?" gets a fixed server-written line ("that's a decision for the committee") plus the evidence. Investment depends on things we don't see (capacity, lease, revenue), and a tool that recommends would be shouted at like the people it replaces.
-- **Ask:** would a structured "evidence pack per hub" for the committee be useful?
-
-### D12. "Tell me when something changes" = monthly refresh + diff view
-- **Options:** email/push alerts; per-user watch lists.
-- **Why:** the sources update monthly at best (Storm Events lags ~3 months, HURDAT2 yearly). A diff per refresh (rank moves, new events, metric changes ≥ 5 %, coverage changes, window roll-forward) in a What changed view + `/api/changes` gives Rob what he asked for without accounts or notification infrastructure. Push can be added in the portal later.
-- **Ask:** which changes would they act on? Who should be told?
-
-### D13. Follow-ups via a structured query state, canonicalized server-side
-- **Why:** "ok, and without heat?" must re-run *the same* ranking minus heat. The session stores `QueryState`. The model emits full new tool arguments, the server canonicalizes them (defaults, sorted lists, expanded regions) and shows what changed. Canonicalization also makes Priya's repeated question produce identical arguments even if the model phrases them differently.
-
-### D14. LLM integration: Gemini Interactions API, manual tool loop, forced tool choice, no temperature
-- **Options:** `generate_content` with automatic function calling; Interactions API.
-- **Why:** Google's current docs (read 2026-12-02) call the Interactions API GA and "recommended for all new projects", and `generate_content` legacy. SDK pinned at `google-genai==3.6.1` (latest on PyPI, 2026-11-18). A manual loop is where the iteration cap, read-only dispatch and argument validation live. Docs state Gemini 3.6+ **ignores** custom temperature/top_p/top_k and says to remove them, so none is set; reproducibility comes from the deterministic core. `thinking_level: "low"` for speed (default is medium). `previous_interaction_id` is used only within one question's tool loop. Conversation memory is our own `QueryState`, so the provider isn't the source of truth (switching providers = changing `agent/llm.py`).
-- **Free tier note:** prompts on the free tier may be used by Google to improve its products, and are stored server-side for 1 day by default. That's acceptable here, because questions are about public weather data. Production would use the paid tier (no training use; retention configurable).
-
-### D15. Deterministic refusals
-- **Why:** off-topic, forecasting, non-hub locations and override attempts route to `scope_note(reason)`, and the **server** writes the refusal text. The model can't be argued into writing a poem, because it never gets a free-text turn when it declines. Data answers can't be "pretend Dallas is safest": rankings come from tools, and the narrative is grounding-checked.
-
-### D16. Storage: SQLite
-- **Why:** the data is small (few MB) and read-mostly, the standard library handles it, it's a single file to commit and ship, and queries are simple aggregates over ~10⁴ rows. DuckDB would only matter for much larger analytical scans. Nothing found that justifies switching.
-
----
-
-## Settled inputs (from the customer and the brief)
-12 hubs (Atlanta is the 12th), city level · Midwest = Chicago, Minneapolis, Kansas City, Columbus · "last year" = calendar year; winter = Nov–Mar as one season · hazards: winter, hurricanes, flooding, heat · rank on frequency, losses shown separately · no internal closure data · forecasting and voice out of scope · Python 3.12 / FastAPI / Gemini / SQLite · offline-first snapshot · deploy via Docker + Caddy, deployment itself confirmed separately.
 
 ## D22. Snapshot ID covers data, config, cutoff and computing code (2026-12-03)
 The snapshot ID is `<station data date>-<hash>`, where the hash covers the config, every raw input file, the as-of cutoff
@@ -238,3 +233,24 @@ before 2015. All default rankings are byte-identical to before.
   1996 only, one needed a correction call); no other question ever did (0 of 14 in a replay). After: full eval on the
   figures-first path, **0 correction rounds in 14 data answers**, and that follow-up sends 1996–2025 on its first
   call. The tool-boundary check stays as a backstop.
+
+## D28. Paid tier for the Gemini key; figures first stays (2026-12-03, feature freeze)
+**Decision (user).** The API key's project moves to the paid tier. No model change (feature freeze). Reason:
+latency, and the paid tier's data terms (prompts not used for training).
+
+**Free-tier baseline** (gemini-3.8-flash, full eval on the figures-first path, run `20261203-030342`, 14 data answers):
+figures on screen **median 10.0 s, worst 36.8 s**; full answer with summary **median 14.4 s, p90 33.2 s, worst
+42.4 s**. Our computation is 0.02 s; the rest is the AI service (D26). The slow answers came from the
+tool-choice call and clustered at the end of the run (the same Midwest question took 22 s at the start, 25–42 s at
+the end): free-tier variance.
+
+**Paid-tier measurement:** pending; run after the switch is confirmed.
+
+**Rule agreed in advance:** if the paid tier isn't clearly faster, the figures-first UI (D26) stays the mitigation:
+the evidence panel fills after one call and the summary follows. `LLM_DAILY_BUDGET` (400 calls/day) stays as a cost
+cap on the paid tier.
+
+---
+
+## Settled inputs (from the customer and the brief)
+12 hubs (Atlanta is the 12th), city level · Midwest = Chicago, Minneapolis, Kansas City, Columbus · "last year" = calendar year; winter = Nov–Mar as one season · hazards: winter, hurricanes, flooding, heat · rank on frequency, losses shown separately · no internal closure data · forecasting and voice out of scope · Python 3.12 / FastAPI / Gemini / SQLite · offline-first snapshot · deploy via Docker + Caddy, deployment itself confirmed separately.
