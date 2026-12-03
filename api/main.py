@@ -45,6 +45,10 @@ def params_to_raw(view: str, hazards: str | None = None, weights: str | None = N
             "period": period, **extra}
 
 
+CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; "
+       "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+
+
 def create_app(settings: Settings | None = None, store: Store | None = None, llm=None) -> FastAPI:
     settings = settings or load_settings()
     store = store or Store(settings.db_path)
@@ -54,6 +58,20 @@ def create_app(settings: Settings | None = None, store: Store | None = None, llm
                   description="Historical severe-weather evidence for Northline Freight hubs. "
                               "All figures are computed deterministically from a local NOAA snapshot.")
     app.state.settings, app.state.store, app.state.cfg, app.state.limiter = settings, store, cfg, limiter
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        # Set by the app itself, so they hold behind any proxy (Cloudflare tunnel in production, Caddy as alternative).
+        response = await call_next(request)
+        h = response.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        h.setdefault("X-Frame-Options", "DENY")
+        if not request.url.path.startswith(("/docs", "/redoc")):   # FastAPI's docs page loads Swagger from a CDN
+            h.setdefault("Content-Security-Policy", CSP)
+        if settings.cookie_secure:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return response
 
     def guard(request: Request) -> None:
         check_access(request, settings.access_code)

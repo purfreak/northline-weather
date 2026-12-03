@@ -1,5 +1,7 @@
-# Local:   docker compose up            -> http://localhost:8000
-# Server:  DOMAIN=weather.example.com docker compose --profile deploy up -d   (Caddy adds HTTPS)
+# Local:       docker compose up                 -> http://localhost:8000
+# Production:  APP_PORT=8010 in .env; docker compose up -d -> 127.0.0.1:8010, published by a Cloudflare tunnel
+# Alternative (no tunnel): DOMAIN=weather.example.com docker compose --profile caddy up -d   (Caddy adds HTTPS)
+name: northline
 services:
   app:
     build: .
@@ -8,13 +10,13 @@ services:
       - path: .env          # GEMINI_API_KEY etc.; optional: without it the app runs, chat says "LLM not configured"
         required: false
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${APP_PORT:-8000}:8000"     # localhost only; the tunnel or Caddy is the public side
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
 
   caddy:
-    profiles: [deploy]
+    profiles: [caddy]          # alternative to a tunnel; not used in production
     image: caddy:2
     depends_on: [app]
     environment:

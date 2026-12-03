@@ -102,3 +102,14 @@ def test_access_code():
     assert c.post("/api/login", json={"code": "nope"}).status_code == 401
     assert c.post("/api/login", json={"code": "northline-test"}).status_code == 200
     assert c.get("/api/rankings").status_code == 200               # cookie set by login
+
+
+
+def test_security_headers_are_set_by_the_app(client):
+    """Production runs behind a Cloudflare tunnel with no Caddy, so the app sets these itself."""
+    for path in ("/", "/health", "/api/meta"):
+        r = client.get(path)
+        assert "script-src 'self'" in r.headers["content-security-policy"]
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["x-frame-options"] == "DENY"
+    assert "content-security-policy" not in client.get("/docs").headers   # Swagger UI needs its CDN
