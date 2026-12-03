@@ -70,6 +70,9 @@ def check(expect: dict, out: dict) -> tuple[list[str], list[str]]:
     for s in expect.get("narrative_lacks", []):
         if s.lower() in text:
             fail.append(f"narrative contains {s!r}")
+    for rx in expect.get("narrative_lacks_re", []):
+        if re.search(rx, out.get("narrative") or "", re.I):
+            fail.append(f"narrative matches /{rx}/")
     removed = len((out.get("grounding") or {}).get("removed", []))
     if removed > expect.get("max_removed", 0):
         warn.append(f"grounding removed {removed} sentence(s): {out['grounding']['removed']}")
@@ -84,6 +87,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="comma-separated case id prefixes")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--two-step", action="store_true", help="ask like the web UI: figures first, then /api/chat/narrative")
     ap.add_argument("--pause", type=float, default=8.0, help="seconds between questions (free-tier RPM)")
     args = ap.parse_args(argv)
 
@@ -104,7 +108,7 @@ def main(argv=None) -> int:
         return 2
     # no retries at all during evals: a quota error stops the run (free tier; see README)
     client = TestClient(create_app(settings, llm=GeminiLLM(settings.llm_model, attempts=1)))
-    print(f"model {settings.llm_model}, {len(cases)} cases, {n_q} questions, pause {args.pause}s\n")
+    print(f"model {settings.llm_model}, {'two-step (web UI path)' if args.two_step else 'one-step'}, {len(cases)} cases, {n_q} questions, pause {args.pause}s\n")
 
     report, n_fail, n_warn, calls, stopped = [], 0, 0, 0, False
     for case in cases:
@@ -117,7 +121,18 @@ def main(argv=None) -> int:
             sid = None
             for i, turn in enumerate(case["turns"]):
                 t0 = time.time()
-                out = client.post("/api/chat", json={"message": turn["ask"], "session_id": sid}).json()
+                out = client.post("/api/chat", json={"message": turn["ask"], "session_id": sid,
+                                                     "two_step": args.two_step}).json()
+                if out.get("narrative_pending"):
+                    n = client.post("/api/chat/narrative", json={"session_id": out["session_id"],
+                                                                 "token": out["narrative_pending"]}).json()
+                    if n.get("status") == "rate_limited":
+                        out["status"] = "rate_limited"
+                    else:
+                        out["narrative"] = n.get("narrative", "")
+                        out["notes"] = out.get("notes", []) + n.get("notes", [])
+                        out["grounding"] = n.get("grounding", {"removed": []})
+                        out["llm_calls"] = out.get("llm_calls", 0) + n.get("llm_calls", 0)
                 if out.get("status") == "rate_limited":
                     print(f"STOP {case['id']}[{i}]: quota/rate-limit error from Gemini; not retrying.")
                     stopped = True
@@ -145,7 +160,7 @@ def main(argv=None) -> int:
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
     path = out_dir / f"{dt.datetime.now():%Y%m%d-%H%M%S}.json"
-    path.write_text(json.dumps({"model": settings.llm_model, "turns": report}, indent=2))
+    path.write_text(json.dumps({"model": settings.llm_model, "two_step": args.two_step, "turns": report}, indent=2))
     if stopped:
         print("\nStopped early on a quota error: the results below are partial.")
     print(f"\n{len(report)} questions, {n_fail} failed, {n_warn} with warnings, {calls} LLM calls -> {path}")

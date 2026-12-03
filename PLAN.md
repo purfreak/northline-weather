@@ -205,7 +205,7 @@ Stack: Python 3.12 (uv, locked), FastAPI, uvicorn, pydantic, PyYAML, httpx (inge
 - [x] **M6** Change tracking: `ingest/diff.py` (D23), history carried forward, partial-period evidence kept for new events, snapshot ID includes code fingerprint (D22). Demo history = simulated 2025-06-30 refresh, labeled on the page. 84 tests.
 - [x] **M7** Evals: `evals/cases.yaml` (12 cases, 18 questions) + `evals/run.py` (in-process API, throttled, stops on the first quota error with no retries). Live run 2026-12-03 on gemini-3.8-flash: **18/18 passed**, 0 grounding removals, 33 LLM calls, 3 identical repeat runs. Answers spot-checked against the endpoints that compute without the AI.
 - [x] **M8** Dockerfile, compose (Caddy behind `deploy` profile), CSP headers, README. Verified 2026-12-03: `docker compose up` builds and serves the app on :8000 (health = healthy, same figures as local, LLM configured from .env at runtime); non-root, read-only filesystem, `.env` not in the image; Caddyfile validated with `caddy validate`.
-- [x] **M10** Post-verification changes (2026-12-03): D25 zero-snow evidence rule (methodology 1.1.0, Miami only), D26 two-step answers + latency measurements. 94 tests.
+- [x] **M10** Post-verification changes (2026-12-03): D25 zero-snow evidence rule (methodology 1.1.0, Miami only), D26 two-step answers + latency measurements. 94 tests. Evals rerun on the two-step path (web UI): 17/18 pass; the 1 failure was a check flaw (a substring match caught Miami's true '0.0 heat days'), fixed with a Dallas-specific regex and re-scored from the saved answer with no new calls.
 - [ ] **M9** Deploy. **Stops to ask you for the server and domain.**
 
 Each milestone ends with a run of the tests, a real start of the server where relevant, and a git commit.
