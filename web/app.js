@@ -272,7 +272,7 @@ function renderRanking(env, compact = false) {
       const t = h("span", { class: "tag warn" }, `${hzLabel(id)}: ${f.tag}`); tip(t, f.detail); return t; }) : null;
     return h("tr", { class: "row-link", title: `Why is ${row.name} here?`, onclick: () => openExplain(row.hub, env.query) },
       h("td", { class: "pos num" }, row.rank),
-      h("td", { class: "hub" }, row.name, close, flag, cov),
+      h("td", { class: "hub" }, h("span", { class: "hubname" }, row.name), " ", close, flag, cov),
       h("td", { class: "barcell" }, h("div", { class: "bar-wrap" }, h("div", { class: "bar-track" }, h("div", { class: "bar" }, segs)), h("span", { class: "score num" }, d1(row.score)))),
       hz.map((id) => h("td", { class: "r num hzcol" }, d1(row.hazards[id].mean_per_period))));
   });
@@ -348,11 +348,12 @@ function renderDetail(env, compact = false) {
         p.coverage_pct != null && p.station ? [h("dt", {}, "Days with data"), h("dd", { class: "num" }, `${p.coverage_pct}%`)] : null),
       days.length ? h("div", { class: "section" }, h("h3", {}, "Every counted day"), h("ul", { class: "days" }, days)) : null);
   }
+  const hasStation = r.periods.some((p) => p.station);   // report-based metrics (flood, hurricane) have none: no empty columns
   const rows = r.periods.map((p) => h("tr", {}, h("td", { class: "num" }, p.period),
     h("td", { class: "r num" }, !p.sufficient ? h("span", { class: "tag warn", title: p.reason || "" }, "insufficient")
       : p.treated_as_zero ? h("span", { class: "tag", title: p.reason }, "0 (treated as zero)") : p.value),
     "heavy_rain_days" in p ? h("td", { class: "r num" }, p.heavy_rain_days == null ? "–" : p.heavy_rain_days) : null,
-    h("td", {}, p.station || ""), h("td", { class: "r num" }, p.coverage_pct != null && p.station ? `${p.coverage_pct}%` : "")));
+    hasStation ? [h("td", {}, p.station || ""), h("td", { class: "r num" }, p.coverage_pct != null && p.station ? `${p.coverage_pct}%` : "")] : null));
   return h("div", {}, head, compact ? null : chipsFor(env),
     h("div", { class: "big" }, h("span", { class: "n num" }, one(r.summary.mean)), h("span", { class: "u" }, `${r.unit} ${perLabel(r.period)} on average (` + (r.summary.n_treated_as_zero
         ? `${r.summary.n_valid - r.summary.n_treated_as_zero} of ${r.summary.n_total} recorded, ${r.summary.n_treated_as_zero} treated as zero)`
@@ -361,7 +362,7 @@ function renderDetail(env, compact = false) {
     r.reporting_change ? h("div", { class: "callout warn" }, h("strong", {}, r.reporting_change.tag + ". "), r.reporting_change.detail) : null,
     r.cross_checks && r.cross_checks.heavy_rain_days ? h("div", { class: "meta-line", style: "margin:10px 0 12px" },
       `Cross-check (not scored): ${d1(r.cross_checks.heavy_rain_days.mean_per_period)} heavy-rain days (2 in or more) ${perLabel(r.period)} at the station, ${r.cross_checks.heavy_rain_days.n_valid} of ${r.cross_checks.heavy_rain_days.n_total} with data.`) : null,
-    h("table", { class: "rank" }, h("thead", {}, h("tr", {}, h("th", {}, "Period"), h("th", { class: "r" }, r.unit), r.metric === "flood" ? h("th", { class: "r" }, "Heavy-rain days") : null, h("th", {}, "Station"), h("th", { class: "r" }, "Days with data"))), h("tbody", {}, rows)));
+    h("div", { class: "table-scroll" }, h("table", { class: "rank" }, h("thead", {}, h("tr", {}, h("th", {}, "Period"), h("th", { class: "r" }, r.unit), r.metric === "flood" ? h("th", { class: "r" }, "Heavy-rain days") : null, hasStation ? [h("th", {}, "Station"), h("th", { class: "r" }, "Days with data")] : null)), h("tbody", {}, rows))));
 }
 
 /* ---- damage */
@@ -485,7 +486,11 @@ async function boot() {
   start();
   if (["#method", "#changes"].includes(location.hash)) show(location.hash.slice(1));
 }
-function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+function autosize() {
+  const t = $("input"); t.style.height = "auto";
+  const h = Math.min(t.scrollHeight, 120); t.style.height = h + "px";
+  t.style.overflowY = t.scrollHeight > 120 ? "auto" : "hidden";   // no scroll arrows until the text really needs them
+}
 
 async function start() {
   try { S.meta = await api("/api/meta"); } catch { return; }
