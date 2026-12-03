@@ -244,7 +244,25 @@ figures on screen **median 10.0 s, worst 36.8 s**; full answer with summary **me
 tool-choice call and clustered at the end of the run (the same Midwest question took 22 s at the start, 25–42 s at
 the end): free-tier variance.
 
-**Paid-tier measurement:** pending; run after the switch is confirmed.
+**Paid-tier measurement (2026-12-03, 12 calls, `evals/results/latency-paid-*.json`).** The same six questions as the
+free-tier baseline (Dana's Q1–Q4, the all-hubs ranking, and the flood follow-up), on the figures-first path:
+
+| | Free tier, run `20261203-030342` | Paid tier |
+|---|---|---|
+| Figures on screen, median / worst | 5.5 s / 17.9 s | 4.5 s / 21.1 s |
+| Full answer, median / worst | 9.6 s / 22.4 s | 9.4 s / 26.6 s |
+
+Medians are within normal variation and the worst case is no better: the first question of the run took 21 s on
+the paid tier too. **Not clearly faster.**
+
+**Decision (user's rule).** Keep the paid tier for its data terms; **the figures-first UI (D26) stays the latency
+mitigation**. No model change (feature freeze).
+
+**Found in this run (not fixed, feature freeze):** the flood follow-up's summary fell back to the deterministic
+one-liner. The summary call sets `tool_choice: "none"`, yet Gemini returned a tool call (`requires_action`: a rerun
+of the flood ranking it had just received). The figures were correct and complete. Seen in 1 of 6 answers here and
+0 of 14 in the last full eval. Candidate fix, unverified: send no tool declarations with the summary call. It needs a
+few live calls and an eval rerun to confirm.
 
 **Rule agreed in advance:** if the paid tier isn't clearly faster, the figures-first UI (D26) stays the mitigation:
 the evidence panel fills after one call and the summary follows. `LLM_DAILY_BUDGET` (400 calls/day) stays as a cost
