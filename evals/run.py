@@ -127,8 +127,10 @@ def main(argv=None) -> int:
             sid = None
             for i, turn in enumerate(case["turns"]):
                 t0 = time.time()
+                t_fig = None
                 out = client.post("/api/chat", json={"message": turn["ask"], "session_id": sid,
                                                      "two_step": args.two_step}).json()
+                t_fig = time.time() - t0
                 if out.get("narrative_pending"):
                     n = client.post("/api/chat/narrative", json={"session_id": out["session_id"],
                                                                  "token": out["narrative_pending"]}).json()
@@ -155,7 +157,9 @@ def main(argv=None) -> int:
                     print(f"       - {m}")
                 report.append({"case": case["id"], "turn": i, "run": rep, "ask": turn["ask"], "status": out.get("status"),
                                "fail": fail, "warn": warn, "narrative": out.get("narrative"), "notes": out.get("notes"),
-                               "queries": [e["query"] for e in out.get("results", [])], "llm_calls": out.get("llm_calls")})
+                               "queries": [e["query"] for e in out.get("results", [])], "llm_calls": out.get("llm_calls"),
+                               "correction_round": out.get("correction_round"), "figures_s": round(t_fig, 1),
+                               "total_s": round(time.time() - t0, 1)})
                 if i == 0:
                     prints.append(fingerprint(out))
                 time.sleep(args.pause)
@@ -169,6 +173,15 @@ def main(argv=None) -> int:
     path.write_text(json.dumps({"model": settings.llm_model, "two_step": args.two_step, "turns": report}, indent=2))
     if stopped:
         print("\nStopped early on a quota error: the results below are partial.")
+    data = [t for t in report if t["queries"]]
+    if report:
+        import statistics as st
+        fig = sorted(t["figures_s"] for t in data) or [0]
+        tot = sorted(t["total_s"] for t in data) or [0]
+        print(f"\ncorrection rounds: {sum(bool(t['correction_round']) for t in report)} of {len(data)} data answers"
+              + "".join(f"\n  - {t['case']}[{t['turn']}]: {t['correction_round']}" for t in report if t["correction_round"]))
+        print(f"latency, data answers: figures median {st.median(fig):.1f}s (max {fig[-1]:.1f}s); "
+              f"full answer median {st.median(tot):.1f}s (p90 {tot[int(0.9 * (len(tot) - 1))]:.1f}s, max {tot[-1]:.1f}s)")
     print(f"\n{len(report)} questions, {n_fail} failed, {n_warn} with warnings, {calls} LLM calls -> {path}")
     return 3 if stopped else (1 if n_fail else 0)
 

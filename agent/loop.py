@@ -120,6 +120,7 @@ def answer(message: str, session: Session, llm: LLM, src, cfg: Config, meta: dic
         if errors and not results and not scope:
             # every data call had invalid arguments: one chance to correct them
             feedback = "; ".join(e[2]["error"] for e in errors)
+            out["correction_round"] = feedback
             t0 = time.perf_counter()
             turn = llm.choose_tools(system, f"{prompt}\n\nYOUR PREVIOUS TOOL CALL FAILED: {feedback}. "
                                     "Correct the arguments.", tools)

@@ -94,3 +94,13 @@ def test_model_period_with_only_start_or_end_is_rejected_not_guessed(cfg, window
     one = to_query("rank_hubs", {"hazards": ["flood"], "period": {"kind": "year", "start": 2020, "end": 2020}}, cfg, window)
     assert (one.period.start, one.period.end) == (2020, 2020)
     assert to_query("rank_hubs", {"hazards": ["flood"], "period": {"kind": "year"}}, cfg, window).period.end == window["years"][1]
+
+
+
+def test_tool_schema_requires_both_years_when_a_period_is_given(cfg, window):
+    from agent.tools import tool_specs
+    for spec in tool_specs(cfg, window):
+        period = spec["parameters"]["properties"].get("period")
+        if period:
+            assert period["required"] == ["kind", "start", "end"]
+            assert "period" not in spec["parameters"].get("required", [])     # omitting it still means the default

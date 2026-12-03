@@ -232,3 +232,9 @@ before 2015. All default rankings are byte-identical to before.
   1996 only. At the tool boundary a period now needs both start and end. The error triggers the existing correction
   round (one extra call; seen live). The REST API keeps "start only = one period" for people. That eval turn now
   checks the period.
+- *Schema instead of correction (feature freeze, 2026-12-03).* The tool schema now requires `kind`, `start` and
+  `end` whenever a period is given (leaving the period out still means the default window). Before: the follow-up
+  "And for flooding instead?" sent a start without an end in 3 of 4 live runs after D24 (two silently answered for
+  1996 only, one needed a correction call); no other question ever did (0 of 14 in a replay). After: full eval on the
+  figures-first path, **0 correction rounds in 14 data answers**, and that follow-up sends 1996–2025 on its first
+  call. The tool-boundary check stays as a backstop.

@@ -18,7 +18,9 @@ def tool_specs(cfg: Config, window: dict) -> list[dict]:
     w0, w1 = window["winters"]
     period = {
         "type": "object",
-        "description": (f"Time window. Omit for the default: all complete years {y0}-{y1}. "
+        "description": (f"Time window. Omit the whole period for the default: all complete years {y0}-{y1}. "
+                        f"If you give a period, always give kind, start AND end (the full default window is "
+                        f"start {y0}, end {y1}; winters {w0}-{w1}). "
                         f"kind 'year' = calendar years; kind 'winter' = Nov-Mar seasons identified by their START "
                         f"year (winter {w1} = Nov {w1} to Mar {w1 + 1}). A single period: start = end. "
                         f"'last year' = year {y1}. 'last winter' = winter {w1}. Winters available {w0}-{w1}. "
@@ -26,7 +28,7 @@ def tool_specs(cfg: Config, window: dict) -> list[dict]:
                         f"winter) unless the user asks for calendar years."),
         "properties": {"kind": {"type": "string", "enum": ["year", "winter"]},
                        "start": {"type": "integer"}, "end": {"type": "integer"}},
-        "required": ["kind"],
+        "required": ["kind", "start", "end"],   # a start without end once meant ONE year (D27 follow-up)
     }
     hazards = {"type": "array", "items": {"type": "string", "enum": list(HAZARDS)},
                "description": "Hazards to include. Omit for all four. 'without heat' = the others."}
