@@ -211,9 +211,9 @@ Stack: Python 3.12 (uv, locked), FastAPI, uvicorn, pydantic, PyYAML, httpx (inge
 - [x] **M11** D27 (2026-12-03): heavy-rain cross-check, reporting-change check (flags Miami flooding only, step 2015), labels everywhere incl. a guaranteed mention in answers; methodology 1.2.0; default rankings byte-identical. Two bugs found by the flood evals and fixed (empty summaries; half-specified period). Flood eval cases rerun: 4/4. 107 tests.
 - [x] **M12** Feature freeze. Period schema requires start+end (0 correction rounds, was 3 of 4 runs on the flood follow-up). Full eval on the figures-first path, 2026-12-03: **18/18**, 0 fallback summaries, 32 LLM calls. Latency for data answers: figures median 10.0 s, full answer median 14.4 s (p90 33.2 s, max 42.4 s; the slow ones were free-tier stalls in the tool-choice step). 108 tests.
 - [x] **M13** Wrap-up (2026-12-03): README (status, eval usage, Known limitations and next steps), DECISIONS D1–D28 in order (D28: paid tier and latency), this checklist closed except the deploy.
-- [ ] **M9** Deploy. **Stops to ask you for the server and domain.**
+- [x] **M9** Deploy (2026-12-03): https://northline.dmitriyp.ru, own Compose project `northline` on 127.0.0.1:8010 behind the server's existing Cloudflare tunnel (Caddy kept as an alternative profile). Security headers moved into the app; wrong access codes limited per IP, client IP from `CF-Connecting-IP` (D29). Public check: no code / wrong code 401, right code 200 with a Secure cookie, Midwest winter question + flooding follow-up answered with model-written summaries (6.4 s / 3.0 s to figures), 11th wrong code 429 even with spoofed X-Forwarded-For. Other containers on the server untouched. 113 tests.
 
-**Status: feature-complete and frozen; only M9 (deploy) is open.** M9 is numbered before M10–M13 because it was planned first and waits on the server and domain.
+**Status: complete. All milestones done; deployed at https://northline.dmitriyp.ru.** (M9 is numbered before M10–M13 because it was planned first and done last.)
 
 Each milestone ends with a run of the tests, a real start of the server where relevant, and a git commit.
 

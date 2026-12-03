@@ -13,11 +13,11 @@ that reopens the same result without any AI call.
   grounding check removes any sentence quoting a number that is not in the tool results. Without a key, everything
   except free-text chat still works.
 - Design and rationale: [PLAN.md](PLAN.md) (architecture, methodology, milestones) and [DECISIONS.md](DECISIONS.md)
-  (every judgment call, D1–D28).
+  (every judgment call, D1–D29).
 
-**Status (2026-12-03, feature freeze):** methodology 1.2.0, snapshot `20261121-47fb577e`. 109 unit tests pass; the
-live eval set passes 18 of 18 on the web UI's figures-first path. Runs locally with `docker compose up`; the public
-deploy is the one open item.
+**Status (2026-12-03, feature freeze):** live at **https://northline.dmitriyp.ru** (access code required).
+Methodology 1.2.0, snapshot `20261121-47fb577e`. 113 unit tests pass; the live eval set passes 18 of 18 on the web
+UI's figures-first path.
 
 ## Quick start
 
@@ -33,12 +33,31 @@ uv sync
 uv run uvicorn api.main:app --reload    # http://localhost:8000
 ```
 
-Deployment on a server with HTTPS (Caddy obtains the certificate):
+## Deployment (production: Docker + Cloudflare tunnel)
+
+Production runs on a shared Ubuntu server as its own Compose project (`northline`), bound to **127.0.0.1:8010**. The
+server's existing, dashboard-managed `cloudflared` tunnel publishes it: public hostname `northline.dmitriyp.ru` →
+`http://localhost:8010`. Cloudflare terminates HTTPS; nothing listens publicly.
 
 ```bash
-# .env: set ACCESS_CODE (shared code for the team) and COOKIE_SECURE=true
-DOMAIN=weather.example.com docker compose --profile deploy up -d
+# from a checkout: copy the code (never .env or raw downloads)
+rsync -a --delete --exclude /.env --exclude /data/raw/ --exclude /.venv/ --exclude /.git/ \
+      --exclude __pycache__/ --exclude /evals/results/ ./ server:northline-weather/
+# on the server, once: cp .env.example .env, then set GEMINI_API_KEY, ACCESS_CODE, APP_PORT=8010, COOKIE_SECURE=true
+cd ~/northline-weather && docker compose up -d --build     # rebuilds and restarts only the northline project
+docker compose ps                                           # expect: northline-app-1 ... (healthy)
 ```
+
+- Changing `.env` needs `docker compose up -d --force-recreate`. The snapshot is baked into the image, so a data
+  refresh is: rebuild the snapshot, rsync, `up -d --build`.
+- The app sets its own security headers (CSP, HSTS when `COOKIE_SECURE=true`, nosniff, no framing), so they hold
+  behind any proxy.
+- Rate limits use the real client IP from Cloudflare's `CF-Connecting-IP` header (compose default), never the
+  caller-controlled `X-Forwarded-For`.
+
+**Alternative without a tunnel:** Caddy in the same Compose file obtains the certificate itself. Set
+`CLIENT_IP_HEADER=` (empty) in `.env` so the Cloudflare header isn't trusted, then
+`DOMAIN=weather.example.com docker compose --profile caddy up -d` (needs ports 80 and 443).
 
 ## Configuration (`.env`, never committed)
 
@@ -47,8 +66,11 @@ DOMAIN=weather.example.com docker compose --profile deploy up -d
 | `GEMINI_API_KEY` | (empty) | Enables chat. Without it, chat shows "LLM not configured"; tables, links, methodology and tests still work. |
 | `LLM_MODEL` | `gemini-3.8-flash` | Gemini model id. |
 | `ACCESS_CODE` | (empty = open) | Shared access code required by every `/api` route. |
+| `ACCESS_CODE_ATTEMPTS` / `ACCESS_CODE_WINDOW_S` | 10 / 600 | Wrong codes allowed per client IP per window; then HTTP 429 for every code attempt from that IP until the window passes. |
+| `CLIENT_IP_HEADER` | `cf-connecting-ip` (compose) | Header with the real client IP. Set it empty when not behind Cloudflare. |
+| `APP_PORT` | 8000 | Host port, bound to 127.0.0.1 only (production: 8010). |
 | `MAX_INPUT_CHARS` | 500 | Longest accepted question. |
-| `CHAT_PER_MINUTE` / `CHAT_PER_DAY` | 6 / 150 | Per-client chat rate limits. |
+| `CHAT_PER_MINUTE` / `CHAT_PER_DAY` | 6 / 150 | Chat rate limits per client IP. |
 | `LLM_DAILY_BUDGET` | 400 | Max LLM calls per day for the whole app (a cost cap). |
 | `LLM_THINKING_CHOOSE` / `LLM_THINKING_WRITE` | low / low | Gemini thinking level per step (D26). |
 | `MAX_TOOL_ROUNDS` | 2 | Max tool-selection rounds per question (1–3 LLM calls in total). |
@@ -147,16 +169,17 @@ How the service behaves:
   and links to What changed; old snapshots aren't kept, so an old link can't show the old numbers (D18).
 - **One process, in-memory state.** Chat sessions and rate limits live in memory: a restart clears open
   conversations (figures and links are unaffected), and more than one instance would need a shared store.
-- **One shared access code**, no user accounts.
+- **One shared access code**, no user accounts. Wrong codes are limited per IP (10 per 10 minutes); people behind
+  one office IP share that allowance, so someone mistyping repeatedly can lock colleagues out for up to 10 minutes.
+  The counters are in memory and reset on restart.
 - **Refresh is manual.** `python -m ingest build` runs on demand; nothing schedules it, and there are no email or
   push alerts (D12).
 
 Next steps, in the order I'd take them:
-1. Deploy (M9 in PLAN.md) behind the access code, with HTTPS via Caddy.
-2. Schedule the monthly refresh on the server, and send the What changed summary to the people who asked for it (Rob).
-3. Settle the open questions in DECISIONS.md with the customer: default weights (is winter worth double?), the
+1. Schedule the monthly refresh on the server, and send the What changed summary to the people who asked for it (Rob).
+2. Settle the open questions in DECISIONS.md with the customer: default weights (is winter worth double?), the
    100-mile radius, the 100 °F heat threshold, each hub's county, and whether a stand-in station up to ~20 km away is
    acceptable.
-4. Keep old snapshots so a committee link can reproduce the numbers it was made with (an audit trail).
-5. Run a small eval subset on a schedule, so a model or provider change shows up as a failed case, not a complaint.
-6. Extend the reporting-change check to winter (snow days as the cross-check) and consider a heat index for humid hubs.
+3. Keep old snapshots so a committee link can reproduce the numbers it was made with (an audit trail).
+4. Run a small eval subset on a schedule, so a model or provider change shows up as a failed case, not a complaint.
+5. Extend the reporting-change check to winter (snow days as the cross-check) and consider a heat index for humid hubs.

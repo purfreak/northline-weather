@@ -1,6 +1,6 @@
 # Decision log
 
-Running log of decisions, D1–D28 in order. Format: **Decision** · Options considered · Why · What we'd ask the customer.
+Running log of decisions, D1–D29 in order. Format: **Decision** · Options considered · Why · What we'd ask the customer.
 Settled inputs (customer answers, decisions made before the build) are listed at the end for reference.
 Thresholds and weights live in `config/methodology.yaml` (versioned) and are served at `/api/methodology`.
 
@@ -276,6 +276,40 @@ in 1 of 6 answers here, 0 of 14 in the previous full eval.
 **Rule agreed in advance:** if the paid tier isn't clearly faster, the figures-first UI (D26) stays the mitigation:
 the evidence panel fills after one call and the summary follows. `LLM_DAILY_BUDGET` (400 calls/day) stays as a cost
 cap on the paid tier.
+
+## D29. Deployment: Cloudflare tunnel, headers in the app, per-IP limits on access codes (2026-12-03)
+**Setup (user).** Shared Ubuntu server with other services; their containers aren't touched. Own Compose project
+`northline` on **127.0.0.1:8010** (port 8000 is taken). The server's existing dashboard-managed `cloudflared` publishes
+`northline.dmitriyp.ru` → `http://localhost:8010`; no Caddy, no extra tunnel container. Code copied with rsync, never
+`.env` or raw downloads. `.env` on the server was created with placeholders and filled in by the user.
+
+**Security headers move into the app.** Caddy used to add the CSP and the other headers; the tunnel doesn't. A
+middleware now sets them on every response, so they hold behind any proxy. The FastAPI `/docs` page is exempt from
+the CSP because it loads Swagger from a CDN. Checked: the page renders under the CSP.
+
+**Wrong access codes are limited per IP (user request).** Before this there was no limit at all. Now: 10 wrong codes
+per IP per 10 minutes, counted on `/api/login` and on the `x-access-code` header. Over the limit, *every* code
+attempt from that IP gets 429 with `Retry-After`, including the right one; otherwise guessing could carry on through
+the limit. Requests that present no code don't count, so opening the page before logging in can't lock anyone out.
+Trade-off: people behind one office IP share the allowance.
+
+**The client IP comes from `CF-Connecting-IP`, not `X-Forwarded-For` (found while adding the limit).** uvicorn runs
+with `--forwarded-allow-ips *` and then takes the *leftmost* `X-Forwarded-For` entry. Through Cloudflare the caller
+controls that entry, so a fresh fake IP per request would have dodged any per-IP limit. Cloudflare sets
+`CF-Connecting-IP` itself, and the app port is bound to 127.0.0.1, so only the tunnel can reach the app with that
+header. It's configurable (`CLIENT_IP_HEADER`); the Caddy alternative must set it empty. The same IP now keys the
+chat rate limit, which used the caller-chosen session ID before.
+
+**Public check (2026-12-03, from outside):**
+- `/health` 200; page 200 with CSP and HSTS.
+- `/api/meta` 401 with no code and 401 with a wrong code. Wrong login 401; right login 200 with a Secure, HttpOnly
+  cookie.
+- "Which Midwest hubs get hit worst in winter?": winter seasons 1996–2025; Minneapolis 100, Chicago 85.8, Columbus
+  62.5, Kansas City 48.8. Figures in 6.4 s; summary written by the model.
+- Follow-up "And for flooding instead?": flooding, Midwest kept, 1996–2025, Chicago first. Figures in 3.0 s; summary
+  written by the model.
+- Lockout: 8 more wrong codes, each with a different fake `X-Forwarded-For`. The 11th wrong attempt got 429 ("Try
+  again in 10 min"), the right code was refused while locked, and `/health` stayed open.
 
 ---
 
